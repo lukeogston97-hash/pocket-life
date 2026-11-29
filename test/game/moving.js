@@ -772,6 +772,14 @@ function taskSpot(t) {
   if (t.type === 'pickup') { const v = itemViews.get(t.id); return v ? V(v.position.x, v.position.y + 0.22, v.position.z) : null; }
   if (t.type === 'use') return t.water ? V(POND.x, WATER_Y + 0.5, POND.z) : V(t.x, t.top + 0.15, t.z);
   if (t.type === 'walk' || t.type === 'drop') return Number.isFinite(t.x) && !t.landed ? V(t.x, groundY(t.x, t.z) + 0.3, t.z) : null;
+  // chopping and cutting had no number till 0.2.10 (Luke: some tasks didn't show theirs): over the tree like Pick apples,
+  // over a stump or a log, and over the grass like Clear
+  if (t.type === 'chop') {
+    if (t.what === 'tree') { const tr = trees[t.idx]; return tr ? V(tr.x, groundY(tr.x, tr.z) + 2.6 * tr.s, tr.z) : null; }
+    if (t.what === 'stump' || t.what === 'oldStump') return V(t.x, groundY(t.x, t.z) + 0.8, t.z);
+    const v = itemViews.get(t.id); return v ? V(v.position.x, v.position.y + 0.22, v.position.z) : null;
+  }
+  if (t.type === 'cut') return V(t.x, groundY(t.x, t.z) + 0.9, t.z);
   if (TASK_KINDS[t.type]) return TASK_KINDS[t.type].spot(t);
   return null;
 }

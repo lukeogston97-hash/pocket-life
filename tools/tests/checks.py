@@ -2794,6 +2794,15 @@ async def task_list():
         await a.click('#queueStop'); await a.wait_for_timeout(500)
         expect(await text(a, '#queueNow') == 'Waiting for a command' and not await shown(a, '#queueMore') and not await shown(a, '#queueFold'),
                'Stop all: back to Waiting for a command, folded')
+        # chopping and cutting get their numbers too (0.2.10: they had none)
+        await a.evaluate("""(() => { const p = __pl.player.position, tr = __pl.trees[0];
+          const k = Object.keys(__pl.plants).find((n) => __pl.plants[n].clumps.length), c = __pl.plants[k].clumps[0];
+          __pl.queueTask({ type: 'walk', x: p.x + 10, z: p.z });
+          __pl.queueTask({ type: 'chop', what: 'tree', idx: 0, x: tr.x, z: tr.z });
+          __pl.queueTask({ type: 'cut', plant: k, i: 0, x: c.x, z: c.z }); })()""")
+        await a.wait_for_timeout(600)
+        nums = await a.evaluate("[...document.querySelectorAll('.qnum')].map((e) => e.textContent).join()")
+        expect(nums == '1,2,3', f'a walk, Chop tree and a cut each get their number over the thing ({nums})')
         expect(not W.errors, f'no errors {W.errors[:3]}')
 
 
