@@ -122,10 +122,15 @@ export function groundY(x, z, p = groundCells.p) { // (p: the land's heights to 
    Each placed thing levels the land under it: fully flat out to FLAT_IN metres past its edges, blending back into the
    land by FLAT_OUT. The land's triangles are 2 m, so the flat part reaches past the thing to keep its whole square level.
    Worked out the same in every game from the list of placed things (oldest first, so a new thing next to an old one
-   takes the ground the old one left, and never tilts it). It goes back to the land as made when the thing is removed. */
+   takes the ground the old one left, and never tilts it). It goes back to the land as made when the thing is removed.
+   Since 0.2.10 (Luke: "some fields end up floating") every land corner under a thing's square goes all the way to its
+   level, even ones past FLAT_IN (the corners are jittered up to 0.55 m), and things that share land corners take one
+   level, the oldest one's. Before, fields side by side on a slope floated up to 18 cm at one edge and sank at the other. */
 const FLAT_IN = 1.4, FLAT_OUT = 2.8;
 export const landAsMade = groundCells.p.slice();
 const flatLock = new Float32Array(landAsMade.length / 3); // how flat each corner already is (1: under something placed)
+const held = new Uint8Array(landAsMade.length / 3); // 1: the corner is under a placed thing's square, so nothing newer moves it
+const heldBy = new Float64Array(landAsMade.length / 3); // and which group holds it (lower: older)
 let flatTouched = [];
 // how far x, z is outside a placed thing's square (0 inside): f is { x, z, rot, hw, hd }
 function outsideRect(f, x, z) {
@@ -155,24 +160,65 @@ function landCornersNear(x, z, r, fn) {
     for (let k = start[c]; k < start[c + 1]; k++) for (let q = 0; q < 3; q++) { const v = list[k] * 3 + q; if (!seen.has(v)) { seen.add(v); fn(v); } }
   }
 }
+// the land corners under a placed thing's square: every corner of every land triangle under it (as position keys, so
+// every copy of a corner counts)
+const cornerKey = (x, z) => `${Math.round(x * 1000)},${Math.round(z * 1000)}`;
+function cornersUnder(f) {
+  const { N, cellOf, start, list } = groundCells, p = groundCells.p, keys = new Set();
+  const c = Math.cos(f.rot || 0), s = Math.sin(f.rot || 0);
+  const stepsX = Math.max(2, Math.ceil(f.hw / 0.1)), stepsZ = Math.max(2, Math.ceil(f.hd / 0.1));
+  for (let i = -stepsX; i <= stepsX; i++) for (let j = -stepsZ; j <= stepsZ; j++) {
+    const lx = (i / stepsX) * f.hw, lz = (j / stepsZ) * f.hd, x = f.x + lx * c + lz * s, z = f.z - lx * s + lz * c;
+    if (Math.abs(x) >= SIZE / 2 || Math.abs(z) >= SIZE / 2) continue;
+    const cell = cellOf(z) * N + cellOf(x);
+    for (let k = start[cell]; k < start[cell + 1]; k++) {
+      const o = list[k] * 9, ax = p[o], az = p[o + 2], bx = p[o + 3], bz = p[o + 5], cx = p[o + 6], cz = p[o + 8];
+      const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (Math.abs(det) < 1e-12) continue;
+      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det;
+      if (u >= -1e-7 && v >= -1e-7 && u + v <= 1 + 1e-7) keys.add(cornerKey(ax, az)).add(cornerKey(bx, bz)).add(cornerKey(cx, cz));
+    }
+  }
+  return keys;
+}
+// the height a placed thing at f will sit at (for the placing ghost): the level of the oldest group of placed things it
+// shares land corners with, else the average ground under its square
+export function levelFor(f) {
+  const p = groundCells.p, under = cornersUnder(f);
+  let oldest = Infinity, y = null;
+  landCornersNear(f.x, f.z, flatReach(f), (v) => {
+    if (held[v] && heldBy[v] < oldest && under.has(cornerKey(p[v * 3], p[v * 3 + 2]))) { oldest = heldBy[v]; y = p[v * 3 + 1]; }
+  });
+  return y ?? groundUnder(f).y;
+}
 // level the land under these things (all of them, every time the list changes); gives each one its height, f.y.
+// Things that share land corners are one group, flat at one level: the oldest one's (0.2.10). So fields dug in any
+// order, or two lots joined up by one in between, all sit flush (a newer group joining an older one moves to its level).
 // keep(x, z, from, to) can say how much of the way from its height to `to` the land corner at x, z may go (0 to 1).
 // Trees, rocks and bushes go up or down with the ground instead (liftNear in game/world-build.js).
 export function setFlats(list, keep = () => 1) {
   const p = groundCells.p;
-  for (const v of flatTouched) { p[v * 3 + 1] = landAsMade[v * 3 + 1]; flatLock[v] = 0; }
+  for (const v of flatTouched) { p[v * 3 + 1] = landAsMade[v * 3 + 1]; flatLock[v] = 0; held[v] = 0; }
   flatTouched = [];
-  for (const f of [...list].sort((a, b) => a.id - b.id)) {
-    f.y = groundUnder(f).y;
+  const age = (f) => (Number.isFinite(f.id) ? f.id : Infinity); // (ids count up, so oldest first)
+  const things = [...list].sort((a, b) => age(a) - age(b) || 0), unders = things.map(cornersUnder);
+  const group = things.map((_, i) => i), first = new Map(), level = new Map();
+  const top = (i) => { while (group[i] !== i) i = group[i] = group[group[i]]; return i; };
+  unders.forEach((keys, i) => { for (const k of keys) { const j = first.get(k); if (j == null) first.set(k, i); else { const a = top(i), b = top(j); if (a !== b) group[Math.max(a, b)] = Math.min(a, b); } } });
+  things.forEach((f, i) => {
+    const g = top(i), under = unders[i];
+    if (!level.has(g)) level.set(g, groundUnder(f).y); // (oldest first, so this is the group's oldest)
+    f.y = level.get(g);
     landCornersNear(f.x, f.z, flatReach(f), (v) => {
-      if (landAsMade[v * 3 + 1] < WATER_Y + 0.25) return; // the pond's bank and bed stay as they are
-      const w = flatWeight(f, p[v * 3], p[v * 3 + 2]) * (1 - flatLock[v]) * keep(p[v * 3], p[v * 3 + 2], p[v * 3 + 1], f.y);
+      if (held[v] || landAsMade[v * 3 + 1] < WATER_Y + 0.25) return; // under something placed already; the pond's bank and bed stay as they are
+      const core = under.has(cornerKey(p[v * 3], p[v * 3 + 2])); // under its square: all the way to its level
+      const w = (core ? 1 : flatWeight(f, p[v * 3], p[v * 3 + 2]) * (1 - flatLock[v])) * keep(p[v * 3], p[v * 3 + 2], p[v * 3 + 1], f.y);
       if (w <= 0) return;
       if (!flatLock[v]) flatTouched.push(v);
       p[v * 3 + 1] += (f.y - p[v * 3 + 1]) * w;
-      flatLock[v] = Math.min(1, flatLock[v] + w);
+      if (core) { held[v] = 1; heldBy[v] = g; flatLock[v] = 1; } else flatLock[v] = Math.min(1, flatLock[v] + w);
     });
-  }
+  });
   tg.attributes.position.needsUpdate = true;
   tg.computeBoundingSphere();
 }

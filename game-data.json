@@ -1,7 +1,7 @@
 {
   "_generated": "Made from content/*.json by python3 tools/worlds.py test-build. Edit those files, not this one.",
-  "version": "0.2.9",
-  "build": 1,
+  "version": "0.2.10",
+  "build": 3,
   "era": 1,
   "server": "wss://pocket-life.misty-glade-6e8e.workers.dev/world",
   "settings": {
@@ -2622,6 +2622,17 @@
     }
   },
   "devlog": [
+    {
+      "version": "0.2.10",
+      "date": "2026-11-29",
+      "improved": [
+        "New tagline: a 24/7 online survival world with friends in your pocket"
+      ],
+      "fixed": [
+        "The numbers over things now show for chopping, digging up stumps and cutting too",
+        "Farm fields side by side on a slope no longer float at one edge"
+      ]
+    },
     {
       "version": "0.2.9",
       "date": "2026-11-28",

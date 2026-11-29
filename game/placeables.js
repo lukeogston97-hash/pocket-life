@@ -14,7 +14,7 @@ import {
 import {
   app, clamp01, DATA, hash, mat, pick, rand, reduceMotion, rr, scene, SETTINGS, smoothstep, sun, V, withOwnRand,
 } from './core.js';
-import { flatReach, groundUnder, groundY, landAsMade, POND, pondShape, setFlats, WALK_LIMIT } from './land.js';
+import { flatReach, groundUnder, groundY, landAsMade, levelFor, POND, pondShape, setFlats, WALK_LIMIT } from './land.js';
 import { addSpot, BUSH_COLOURS, crownGeoB, interactive, removeSpotNear, roomAt, WALK_THROUGH } from './nature.js';
 import { drawPlant, plants } from './plants.js';
 import { bushHolds, crownSurface, DETAILS, growEvery, liftNear } from './world-build.js';
@@ -558,7 +558,7 @@ function inRect(f, x, z, margin = 0) {
 let flatsDue = false, grassMoved = [];
 export function levelPlaced() {
   flatsDue = false;
-  const rects = [...placed.values()].map((th) => Object.assign(rectOf(th.x, th.z, th.rot, th.kind), { th }));
+  const rects = [...placed.values()].map((th) => Object.assign(rectOf(th.x, th.z, th.rot, th.kind), { th, id: th.id })); // (id: oldest first in every game)
   const items = [...itemViews.values()].map((v) => [v, groundY(v.position.x, v.position.z)]);
   setFlats(rects);
   liftNear(rects); // trees, rocks and bushes near them sit on the ground as it is now (world-build.js)
@@ -630,7 +630,7 @@ function pickDig(x, z) {
   const i = placing.picks.findIndex((k) => inRect(rectOf(k.x, k.z, k.rot, kind), x, z)); // a tap on one already chosen takes it off
   if (i >= 0) { dropPick(placing.picks.splice(i, 1)[0]); placing.why = ''; drawDigging(); return; }
   const why = placing.picks.length >= MAX_DIGS ? `Up to ${MAX_DIGS} at a time` : cantPlaceAt(s.x, s.z, kind, s.rot) || (placeClash(placing.picks, s, kind, PLACEABLES) ? 'Too close to another one' : null);
-  const f = rectOf(s.x, s.z, s.rot, kind), y = groundUnder(f).y; // the height it'll sit at once the ground is levelled
+  const f = rectOf(s.x, s.z, s.rot, kind), y = levelFor(f); // the height it'll sit at once the ground is levelled
   if (why) { // where it can't go: the square flashes red for a moment, and the bar says why
     placing.why = why;
     placeRing.position.set(s.x, y + 0.04, s.z);
@@ -680,7 +680,7 @@ export function movePlacing(x, z) {
   x = s.x; z = s.z;
   const why = cantPlaceAt(x, z, placing.kind, placing.rot);
   placing.ok = !why;
-  const f = rectOf(x, z, placing.rot, placing.kind), y = groundUnder(f).y; // the height it'll sit at once the ground is levelled
+  const f = rectOf(x, z, placing.rot, placing.kind), y = levelFor(f); // the height it'll sit at once the ground is levelled
   placing.ghost.position.set(x, y, z);
   placing.ghost.rotation.y = placing.rot;
   showGrid(x, z);
@@ -1231,7 +1231,7 @@ let digGhost = null;
 function showDigGhost(t, k) {
   if (!digGhost) digGhost = { model: placingGhost(placedModelOf(t.kind).model), x: t.x, z: t.z, until: 0 };
   const f = rectOf(t.x, t.z, t.rot || 0, t.kind), m = digGhost.model;
-  m.position.set(t.x, groundUnder(f).y, t.z);
+  m.position.set(t.x, levelFor(f), t.z);
   m.rotation.y = t.rot || 0;
   m.scale.y = 0.25 + 0.75 * k;
   m.traverse((o) => { if (o.isMesh) o.material.opacity = 0.3 + 0.6 * k; });
