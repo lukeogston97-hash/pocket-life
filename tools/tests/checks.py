@@ -2806,7 +2806,39 @@ async def task_list():
         expect(not W.errors, f'no errors {W.errors[:3]}')
 
 
-CHECKS = {'layout': layout, 'smoke': smoke, 'menu': menu, 'line': line, 'walking': walking, 'grass_and_tools': grass_and_tools, 'collapse': collapse, 'screens': screens, 'new_home': new_home, 'strolling': strolling, 'tasks_away': tasks_away, 'regions': regions, 'pond': pond, 'campfire': campfire, 'mining': mining, 'admin_tools': admin_tools, 'reset_all': reset_all, 'restore': restore, 'claims': claims, 'societies': societies, 'guards': guards, 'maintenance': maintenance, 'reconnect': reconnect, 'errors': errors, 'crowd': crowd, 'fishing': fishing, 'bagdrag': bagdrag, 'task_list': task_list, 'tool_bar': tool_bar, 'glow': glow, 'admin_login': admin_login, 'admin_people': admin_people, 'admin_mode': admin_mode, 'admin_taps': admin_taps, 'live_items_game': live_items_game, 'craft_mat': craft_mat, 'admin_items': admin_items, 'admin_follow': admin_follow, 'admin_extras': admin_extras, 'admin_phone': admin_phone, 'loading': loading, 'sideways': sideways, 'menu_rest': menu_rest, 'tips': tips, 'placed_kinds': placed_kinds, 'parts_look': parts_look, 'ore_vein': ore_vein, 'stress': stress, 'placing_grid': placing_grid, 'farming': farming, 'leaving': leaving, 'squares': squares, 'storage': storage, 'shelter': shelter, 'wild': wild, 'server_tests': server_tests}
+async def flat_rows():
+    """Placed things sit flush on the levelled ground (0.2.10, Luke: "some fields end up floating"): on sloped spots a lone
+    field, a row, a block, and fields dug in any order (two lots joined up by one in between) all have the ground level
+    under their whole square. Every land corner under a square goes to its level, and things that share land corners
+    take one level, the oldest one's. Before, fields side by side floated up to 18 cm at one edge."""
+    async with world() as W:
+        a = await W.page('flatRows'); await join(a)
+        res = await a.evaluate("""(() => {
+          const P = __pl, field = (x, z, id) => Object.assign(P.rectOf(x, z, 0, 'field'), { id });
+          const off = (rects) => { P.setFlats(rects); let most = 0;
+            for (const f of rects) for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6; j++)
+              most = Math.max(most, Math.abs(P.groundY(f.x - f.hw + (2 * f.hw * i) / 6, f.z - f.hd + (2 * f.hd * j) / 6) - f.y));
+            return most; };
+          let most = 0, n = 0;
+          for (let x = -40.5; x <= 40.5; x += 3) for (let z = -40.5; z <= 40.5; z += 3) {
+            if (n >= 8 || Math.hypot(x - P.POND.x, z - P.POND.z) < 14) continue;
+            const rise = P.groundUnder(field(x, z, 0), 0.5).rise;
+            if (rise < 0.3 || rise > 0.5) continue;
+            n++;
+            most = Math.max(most, off([field(x, z, 1)]), off([0, 1, 2, 3, 4].map((k) => field(x + k, z, k + 1))),
+              off([[0, 0], [1, 0], [2, 0], [0, 1], [1, 1], [2, 1]].map(([u, v], k) => field(x + u, z + v, k + 1))),
+              off([field(x, z, 1), field(x + 3, z, 2), field(x + 1, z, 3), field(x + 2, z, 4)]),
+              off([field(x + 2, z + 2, 1), field(x, z, 2), field(x + 1, z + 1, 3), field(x, z + 2, 4), field(x + 2, z, 5), field(x + 1, z, 6)]));
+          }
+          P.setFlats([...P.placed.values()].map((t) => Object.assign(P.rectOf(t.x, t.z, t.rot, t.kind), { id: t.id })));
+          return [n, most];
+        })()""")
+        expect(res[0] >= 4, f'found sloped spots to try ({res[0]})')
+        expect(res[1] < 0.005, f'every field sits flush: alone, in a row, in a block, dug in any order ({res[1]:.4f} m off at most)')
+        expect(not W.errors, f'no errors {W.errors[:3]}')
+
+
+CHECKS = {'layout': layout, 'flat_rows': flat_rows, 'smoke': smoke, 'menu': menu, 'line': line, 'walking': walking, 'grass_and_tools': grass_and_tools, 'collapse': collapse, 'screens': screens, 'new_home': new_home, 'strolling': strolling, 'tasks_away': tasks_away, 'regions': regions, 'pond': pond, 'campfire': campfire, 'mining': mining, 'admin_tools': admin_tools, 'reset_all': reset_all, 'restore': restore, 'claims': claims, 'societies': societies, 'guards': guards, 'maintenance': maintenance, 'reconnect': reconnect, 'errors': errors, 'crowd': crowd, 'fishing': fishing, 'bagdrag': bagdrag, 'task_list': task_list, 'tool_bar': tool_bar, 'glow': glow, 'admin_login': admin_login, 'admin_people': admin_people, 'admin_mode': admin_mode, 'admin_taps': admin_taps, 'live_items_game': live_items_game, 'craft_mat': craft_mat, 'admin_items': admin_items, 'admin_follow': admin_follow, 'admin_extras': admin_extras, 'admin_phone': admin_phone, 'loading': loading, 'sideways': sideways, 'menu_rest': menu_rest, 'tips': tips, 'placed_kinds': placed_kinds, 'parts_look': parts_look, 'ore_vein': ore_vein, 'stress': stress, 'placing_grid': placing_grid, 'farming': farming, 'leaving': leaving, 'squares': squares, 'storage': storage, 'shelter': shelter, 'wild': wild, 'server_tests': server_tests}
 
 # shortcuts: `run.py quick` for small changes
 GROUPS = {'quick': ['layout', 'smoke']}

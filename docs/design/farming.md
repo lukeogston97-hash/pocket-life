@@ -20,6 +20,7 @@ Decided with Luke 26 Nov 2026 (0.1.18, built in one test build: "Build it all in
 - Planting stays one field at a time (Luke).
 - The ground's Dig menu stays as it is: Dig farm field, with Walk here small under it (Luke looked at 4 options on the Dig menu page of the design canvas and kept Walk here).
 - Fixed: rocks floated next to camps where the ground was levelled. Trees, rocks and bushes now move up or down with the levelled ground (docs/design/placeables.md, Flat ground).
+- Fixed (0.2.10, Luke: "some field end up floating?? I thought we fixed that?"): fields side by side on a slope floated up to 18 cm at one edge and sank at the other (the 0.1.18 fix was for trees and rocks, not the fields themselves). Now every field sits flush, however many there are and in whatever order they're dug (docs/design/placeables.md, Flush on slopes). The flat_rows check tries it on sloped spots.
 
 ## How it's built
 - Data (game-data.json): items hoe-head, stone-hoe (tool, 30 uses) and berry-seeds; their recipes; placeables.field with madeWith (the tool that digs it, instead of an item that places it), makeSeconds, makeVerb, flattenSeconds, inCamp, size and look (shape field, soil and row colours); crops (berry-bush: seed, on, growHours, plantSeconds, like: the source whose picking rules it follows); energyCosts dig and plant.
