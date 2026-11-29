@@ -1105,7 +1105,9 @@ export function fieldState(th) {
 
 // drawing a crop: built once per field (the same look every time, from its own random numbers), then shown as it grows
 const keepMat = (c, o) => { const m = mat(c, o); m.userData.shared = true; return m; }; // shared by every field, never freed
-const CROP_MATS = { leaves: BUSH_COLOURS.map((c) => keepMat(c)), stem: keepMat('#6f8f45'), berry: keepMat('#c4483a', { roughness: 0.5 }) };
+// (a grown bush's berries are the berry item's colour, like the wild ones: 0.2.11)
+const cropBerry = (() => { const k = Object.keys(((DATA.sources || {}).berryBush || {}).harvest || {})[0]; return ((ITEMS[k] || {}).look || {}).colour || '#c4483a'; })();
+const CROP_MATS = { leaves: BUSH_COLOURS.map((c) => keepMat(c)), stem: keepMat('#6f8f45'), berry: keepMat(cropBerry, { roughness: 0.5 }) };
 const cropLeafGeo = new THREE.IcosahedronGeometry(1, 0), cropStemGeo = new THREE.CylinderGeometry(0.6, 1, 1, 5).translate(0, 0.5, 0), cropBerryGeo = new THREE.IcosahedronGeometry(0.065, 0);
 const CROP_GROWN = 0.75; // a grown bush, a little smaller than a wild one so it stays on its field
 function cropParts(th) {
