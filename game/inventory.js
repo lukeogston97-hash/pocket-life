@@ -24,13 +24,59 @@ share({
 });
 
 const itemIcons = new Map();
+// 0.2.11 (Luke, 29 Nov 2026): drawn at 192 px, not 96, so they stay sharp on phones (a picture shows at 40 to 55 points,
+// and most phones draw 3 pixels to a point). A long thin thing (stick, tool handles, tools, spear, plank, log, fish) is
+// drawn corner to corner and bigger, its head, blade or point at the top right; it used to be a thin line, and the
+// medium and long tool handles looked the same. Things you place always stand upright. look.iconY turns a picture
+// (the basic shelter is shown from its front corner, so it doesn't look like a table).
+const PIC = 192, PIC_FROM = V(0.45, 0.75, 0.9).normalize(), LONG = 2.4, FILL = 0.84;
+const onScreen = new THREE.Vector3();
+function screenPoints(model, cam) { // where the model's corners land in the picture (-1 to 1)
+  cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+  const pts = [];
+  model.traverse((m) => {
+    if (!m.isMesh) return;
+    const p = m.geometry.attributes.position, step = Math.max(1, Math.floor(p.count / 1500));
+    for (let i = 0; i < p.count; i += step) { onScreen.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld).project(cam); pts.push([onScreen.x, onScreen.y]); }
+  });
+  return pts;
+}
+function shapeOf(pts) { // which way it runs in the picture, and how long it is for how wide
+  let mx = 0, my = 0;
+  for (const [x, y] of pts) { mx += x; my += y; }
+  mx /= pts.length; my /= pts.length;
+  let sxx = 0, syy = 0, sxy = 0;
+  for (const [x, y] of pts) { sxx += (x - mx) ** 2; syy += (y - my) ** 2; sxy += (x - mx) * (y - my); }
+  const a = (sxx + syy) / 2, b = Math.sqrt(((sxx - syy) / 2) ** 2 + sxy ** 2);
+  return { angle: 0.5 * Math.atan2(2 * sxy, sxx - syy), long: Math.sqrt((a + b) / Math.max(a - b, 1e-12)) };
+}
+const lineAngle = (a) => { a = ((a % Math.PI) + Math.PI) % Math.PI; return a > Math.PI / 2 ? a - Math.PI : a; };
+function cornerToCorner(model, cam, mid) {
+  const axis = mid.clone().sub(cam.position).normalize(), turned = (beta) => { cam.up.set(0, 1, 0).applyAxisAngle(axis, beta); cam.lookAt(mid); };
+  const s = shapeOf(screenPoints(model, cam));
+  let best = null;
+  for (const beta of [s.angle - Math.PI / 4, Math.PI / 4 - s.angle]) { // (rolling the camera one way or the other: keep whichever lands it on the diagonal)
+    turned(beta);
+    const off = Math.abs(lineAngle(shapeOf(screenPoints(model, cam)).angle - Math.PI / 4));
+    if (!best || off < best.off) best = { beta, off };
+  }
+  turned(best.beta);
+  // its +x end goes top right: that's where every tool's head, blade or point is, and a fish's head
+  const ends = [1, -1].map((k) => { const p = new THREE.Vector3(k * 0.5, 0, 0).applyQuaternion(model.quaternion).add(mid).project(cam); return p.x + p.y; });
+  if (ends[0] < ends[1]) turned(best.beta + Math.PI);
+  // and big enough to fill the picture
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [x, y] of screenPoints(model, cam)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  cam.zoom = FILL / Math.max((x1 - x0) / 2, (y1 - y0) / 2);
+  cam.setViewOffset(PIC, PIC, ((x0 + x1) / 2) * cam.zoom * PIC / 2, -((y0 + y1) / 2) * cam.zoom * PIC / 2, PIC, PIC);
+}
 function makeItemIcons() {
   if (itemIcons.size) return;
   let r = null;
   try {
     r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
     r.setPixelRatio(1);
-    r.setSize(96, 96);
+    r.setSize(PIC, PIC);
     r.toneMapping = renderer.toneMapping;
     r.outputColorSpace = renderer.outputColorSpace;
     const sc = new THREE.Scene();
@@ -41,15 +87,19 @@ function makeItemIcons() {
     const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 20);
     const box = new THREE.Box3(), size = V(), mid = V();
     for (const kind of Object.keys(ITEMS)) {
-      const { model, iconY } = buildItem(kind);
-      model.rotation.y = iconY ?? 0.5; // a shape can turn its picture (a log shows its cut end)
+      const { model, iconY } = buildItem(kind), look = ITEMS[kind].look || {};
+      model.rotation.y = Number.isFinite(look.iconY) ? look.iconY : iconY ?? 0.5; // a shape can turn its picture (a log shows its cut end)
       sc.add(model);
+      model.updateMatrixWorld(true);
       box.setFromObject(model);
       box.getSize(size); box.getCenter(mid);
       const rad = Math.max(size.x, size.y, size.z) * 0.62;
       const dist = rad / Math.tan(deg(15));
-      cam.position.copy(mid).add(V(0.45, 0.75, 0.9).normalize().multiplyScalar(dist));
+      cam.clearViewOffset(); cam.zoom = 1; cam.up.set(0, 1, 0);
+      cam.position.copy(mid).addScaledVector(PIC_FROM, dist);
       cam.lookAt(mid);
+      if (!ITEMS[kind].places && shapeOf(screenPoints(model, cam)).long >= LONG) cornerToCorner(model, cam, mid);
+      cam.updateProjectionMatrix();
       r.render(sc, cam);
       itemIcons.set(kind, r.domElement.toDataURL('image/png'));
       sc.remove(model);

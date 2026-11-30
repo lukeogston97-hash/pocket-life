@@ -435,6 +435,8 @@ const drawAlong = (set, m) => {
   m.visible = false;
 };
 export const berries = IM(new THREE.IcosahedronGeometry(0.065, 0), mat('#ffffff', { roughness: 0.5 }), 900, true);
+// a bush's berries are the colour of the berry item (0.2.11, Luke: a deeper red than the apple, so the two don't look alike)
+const BERRY_COLOUR = (() => { const k = Object.keys(((DATA.sources || {}).berryBush || {}).harvest || {})[0], it = (DATA.items || {})[k]; return (it && it.look && it.look.colour) || '#c4483a'; })();
 export const berryBushes = [];
 function bush(x, z, s = 1, withBerries = true) {
   const g = new THREE.Group();
@@ -469,7 +471,7 @@ function bush(x, z, s = 1, withBerries = true) {
       const b = pick(blobs);
       const th = rand() * Math.PI * 2, ph = rr(0.25, 1.25);
       const dx = Math.cos(th) * Math.sin(ph), dy = Math.cos(ph), dz = Math.sin(th) * Math.sin(ph);
-      put(berries, x + b.ox + dx * b.r * 0.97, y + b.y + dy * b.r * 0.78, z + b.oz + dz * b.r * 0.97, 0, rand() * 6, 0, 1, 1, 1, tint('#c4483a', 0.01, 0.06, 0.05));
+      put(berries, x + b.ox + dx * b.r * 0.97, y + b.y + dy * b.r * 0.78, z + b.oz + dz * b.r * 0.97, 0, rand() * 6, 0, 1, 1, 1, tint(BERRY_COLOUR, 0.01, 0.06, 0.05));
     }
   }
   g.userData.label = withBerries ? 'Berry bush' : 'Bush';

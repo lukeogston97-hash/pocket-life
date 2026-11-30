@@ -1,7 +1,7 @@
 {
   "_generated": "Made from content/*.json by python3 tools/worlds.py test-build. Edit those files, not this one.",
-  "version": "0.2.10",
-  "build": 3,
+  "version": "0.2.11",
+  "build": 1,
   "era": 1,
   "server": "wss://pocket-life.misty-glade-6e8e.workers.dev/world",
   "settings": {
@@ -336,7 +336,8 @@
       "look": {
         "shape": "ball",
         "size": 0.045,
-        "colour": "#c4483a"
+        "colour": "#b0243c",
+        "leaf": false
       },
       "startInWorld": 0,
       "eat": {
@@ -892,6 +893,7 @@
       "look": {
         "shape": "parts",
         "colour": "#8a6847",
+        "iconY": -0.8,
         "parts": [
           {
             "form": "cylinder",
@@ -2622,6 +2624,14 @@
     }
   },
   "devlog": [
+    {
+      "version": "0.2.11",
+      "date": "2026-11-30",
+      "improved": [
+        "Berries are a deeper red with no leaf, so they no longer look like small apples",
+        "Sharper inventory pictures, with long things like sticks and tools drawn corner to corner"
+      ]
+    },
     {
       "version": "0.2.10",
       "date": "2026-11-29",
