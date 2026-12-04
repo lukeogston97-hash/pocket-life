@@ -118,7 +118,8 @@ export function goOnline() {
     else if (m.t === 'cutNo') { // someone cut it first: what you got is taken back
       setPlant(m.plant, m.i, m.readyAt);
       let back = false;
-      for (const [k, n] of Object.entries((PLANTS[m.plant] || {}).gives || {})) back = takeFromCarry(k, n) || back;
+      const P = PLANTS[m.plant] || {}; // (its seeds, if that was what you gathered: 0.2.12)
+      for (const [k, n] of Object.entries((m.do === 'seeds' && P.seeds ? P.seeds.gives : P.gives) || {})) back = takeFromCarry(k, n) || back;
       if (back) { drawHeld(); drawCarry(); }
       showTag(m.why || 'Someone cut it first', headTop(), 2);
     }

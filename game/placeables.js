@@ -9,14 +9,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { game, share } from './links.js';
 import {
   berryPicked, claimProblem, cropGrowth, cropStage, cropTree, fireRuleOf, frontSpotOf, fuelLeftAt, fuelRoom, PLACE_GRID,
-  placeClash, placeRect, placeSnap, roomClash, seatSpotOf, squaresUsed,
+  frontClash, placeClash, placeRect, placeSnap, plantAsSource, plantCut, roomClash, seatSpotOf, squaresUsed,
 } from './rules.js';
 import {
-  app, clamp01, DATA, hash, mat, pick, rand, reduceMotion, rr, scene, SETTINGS, smoothstep, sun, V, withOwnRand,
+  app, clamp01, DATA, hash, mat, pick, rand, reduceMotion, rr, scene, SETTINGS, smoothstep, sun, tint, V, withOwnRand,
 } from './core.js';
 import { flatReach, groundUnder, groundY, landAsMade, levelFor, POND, pondShape, setFlats, WALK_LIMIT } from './land.js';
 import { addSpot, BUSH_COLOURS, crownGeoB, interactive, removeSpotNear, roomAt, WALK_THROUGH } from './nature.js';
-import { drawPlant, plants } from './plants.js';
+import { drawPlant, plants, PLANTS } from './plants.js';
 import { bushHolds, crownSurface, DETAILS, growEvery, liftNear } from './world-build.js';
 import { $, buildItem, campfireModel, countLabel, harvests, ITEMS, RECIPES, shadowsOn, SOURCES } from './items.js';
 import { disposeMaterials, HIP_Y, setArm } from './people.js';
@@ -69,9 +69,10 @@ for (const [kind, raw] of Object.entries(DATA.placeables || {})) {
 // picked like its "like" source (a berry bush: holds 5, grow back, the knife picks 2). The server has the final say.
 export const CROPS = {};
 for (const [id, raw] of Object.entries(DATA.crops || {})) {
-  const on = raw.on || 'field', like = SOURCES[raw.like];
+  const on = raw.on || 'field', like = SOURCES[raw.like] || (PLANTS[raw.like] ? plantAsSource(raw.like, PLANTS[raw.like]) : null); // (a plant: tall grass, cut like the wild one, 0.2.12)
   if (!ITEMS[raw.seed] || !PLACEABLES[on] || !like || !harvests(like)) continue;
-  CROPS[id] = { id, name: raw.name || id, seed: raw.seed, on, growMs: (Number(raw.growHours) || 24) * 3600000, plantSeconds: Math.max(1, Number(raw.plantSeconds) || 3), like,
+  const ownMs = (Number(raw.growHours) || 24) * 3600000; // (its own time; the admin's live number is for every crop, till it's reset)
+  CROPS[id] = { id, name: raw.name || id, seed: raw.seed, on, growMs: ownMs, ownMs, plantSeconds: Math.max(1, Number(raw.plantSeconds) || 3), like,
     // a tree (0.2.9, the apple tree): chopped like a wild one, its stump growing back in backMs; room: squares all round kept empty
     tree: raw.tree ? { backMs: (Number(raw.tree.stumpBackHours) || 24) * 3600000 } : null, room: Math.max(0, Math.floor(Number(raw.room) || 0)) };
 }
@@ -537,7 +538,10 @@ export function cantPlaceAt(x, z, kind, rot = 0) {
   if (P.inCamp) { const c = claimAt(x, z); if (!c || !claimMine(c)) return `${P.name}s only go in your camp`; } // (a farm field, 0.1.18; the server says the same)
   if (Math.abs(x) > WALK_LIMIT - 1 || Math.abs(z) > WALK_LIMIT - 1) return 'Too close to the forest';
   if (pondShape(x, z) < 1.35) return 'Too close to the water';
-  if (placeClash([...placed.values()], { x, z, rot }, kind, PLACEABLES)) return 'Too close to another one';
+  const near = placeClash([...placed.values()], { x, z, rot }, kind, PLACEABLES); // (0.2.12: it says what, so a campfire's room for its seats isn't taken for the crate next to it)
+  if (near) return `Too close to the ${PLACEABLES[near.kind].name.toLowerCase()}`;
+  const front = frontClash([...placed.values()], { x, z, rot }, kind, PLACEABLES); // a crate's front stays clear to use it from (0.2.12)
+  if (front) return front.why === 'own' ? 'Turn it so its front is clear' : `Leave room in front of the ${PLACEABLES[front.o.kind].name.toLowerCase()}`;
   const tree = roomClash([...placed.values()], { x, z, rot }, kind, PLACEABLES, CROPS); // the squares round a tree on a farm field stay empty (0.2.9)
   if (tree) return `Too close to the ${cropOf(tree).name.toLowerCase()}`;
   if (!roomAt(x, z, Math.max(P.solid, Math.hypot(f.hw, f.hd)) + 0.25, 0.4, placedAt)) return 'Not enough room here'; // (other placed things: placeClash above)
@@ -546,7 +550,9 @@ export function cantPlaceAt(x, z, kind, rot = 0) {
   if (c) return `This belongs to ${c.claim.name}`; // (the server's words for it: claimNo in server/src/claims.js)
   return null;
 }
-const placedAt = (x, z) => { for (const th of placed.values()) if (Math.abs(th.x - x) < 0.01 && Math.abs(th.z - z) < 0.01) return true; return false; };
+// a ground spot that's one of a placed thing's own (each square of a bigger one, like the shelter's 4: 0.2.12), so it
+// isn't counted twice when placing: placeClash and frontClash decide between placed things
+const placedAt = (x, z) => { for (const th of placed.values()) for (const [sx, sz] of solidSpotsOf(th)) if (Math.abs(sx - x) < 0.01 && Math.abs(sz - z) < 0.01) return true; return false; };
 // is x, z on a placed thing's square (turned with it), or within `margin` of it?
 function inRect(f, x, z, margin = 0) {
   const c = Math.cos(f.rot || 0), s = Math.sin(f.rot || 0), dx = x - f.x, dz = z - f.z;
@@ -1100,6 +1106,7 @@ export function fieldState(th) {
   if (stage !== 'grown') return `${stage === 'sprout' ? `${name} sprout` : `Young ${name.toLowerCase()}`} · grown in ${cropGrownIn(th)}`;
   if (cropIsStump(th)) return `${name} stump · grows back in ${stumpBackIn(th)}`;
   const n = cropBerriesNow(th);
+  if (def.like.plant) return n ? `${name} · ready to cut` : `${name} · grows back in ${cropNextIn(th)}`; // (tall grass, 0.2.12)
   return n ? `${name} · ${countLabel(kind, n).toLowerCase()}` : `${name} · next ${ITEMS[kind].name.toLowerCase()} in ${cropNextIn(th)}`;
 }
 
@@ -1148,8 +1155,49 @@ function cropParts(th) {
   });
   g.add(out.sprout, out.bush, out.fruit);
   if (def.tree) { out.bush.visible = out.fruit.visible = false; g.add(...treeCropParts(th, out)); } // (an apple tree, 0.2.9: its own tree look)
+  else if (def.like.plant) { out.sprout.visible = out.bush.visible = out.fruit.visible = false; g.add(grassCropParts(th, out)); } // (tall grass, 0.2.12)
   shadowsOn(g);
   return out;
+}
+// Tall grass on a field (0.2.12): blades and seed heads like a wild clump's (its plant's look), in clumps along the
+// field's rows. A few patches are built once and shared (each field uses one of them), so a field of grass is two draws
+// and has nothing of its own to free. Its blades get taller as it grows; cut, it's stubble with no seed heads.
+const GRASS_MATS = { blade: keepMat('#ffffff', { roughness: 1, side: THREE.DoubleSide, vertexColors: true }), head: keepMat('#ffffff', { vertexColors: true }) };
+const grassPatches = new Map();
+function grassPatch(plant, k) {
+  const key = `${plant}|${k}`;
+  if (grassPatches.has(key)) return grassPatches.get(key);
+  const look = (PLANTS[plant] || {}).look || {}, blades = [], heads = [];
+  const bladeGeo = new THREE.ConeGeometry(0.02, 1, 3, 1, true).translate(0, 0.5, 0), headGeo = new THREE.IcosahedronGeometry(1, 0);
+  const add = (list, geo, m, colour) => {
+    const g = geo.clone().applyMatrix4(m), n = g.attributes.position.count, c = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) colour.toArray(c, i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    list.push(g.index ? g.toNonIndexed() : g);
+  };
+  withOwnRand(5003 + k * 7919, () => {
+    const per = Math.max(3, Math.min(10, Math.round((look.blades || 9) * 0.6))), wd = (look.width || 0.02) / 0.02;
+    for (const z of [-0.31, 0, 0.31]) for (const x of [-0.24, 0, 0.24]) { // a clump on each row, three along it
+      const cx = x + rr(-0.05, 0.05), cz = z + rr(-0.04, 0.04);
+      for (let i = 0; i < per; i++) {
+        const h = (look.height || 0.75) * rr(0.6, 1.05), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rr(-0.3, 0.3), rand() * 6, rr(-0.3, 0.3)));
+        const at = V(cx + rr(-0.1, 0.1), 0, cz + rr(-0.07, 0.07));
+        add(blades, bladeGeo, new THREE.Matrix4().compose(at, q, V(wd, h, wd)), tint(look.colour || '#b7b26a', 0.02, 0.08, 0.06));
+        add(heads, headGeo, new THREE.Matrix4().compose(V(0, h, 0).applyQuaternion(q).add(at), q, V(0.026, 0.08, 0.026)), tint(look.tips || '#d8cf8e', 0.02, 0.05, 0.05)); // at the blade's tip
+      }
+    }
+  });
+  const out = { blades: mergeGeometries(blades), heads: mergeGeometries(heads) };
+  out.blades.userData.shared = out.heads.userData.shared = true;
+  grassPatches.set(key, out);
+  return out;
+}
+function grassCropParts(th, out) {
+  const p = grassPatch(cropOf(th).like.plant, th.id % 3);
+  out.grass = new THREE.Group();
+  out.heads = new THREE.Mesh(p.heads, GRASS_MATS.head);
+  out.grass.add(new THREE.Mesh(p.blades, GRASS_MATS.blade), out.heads);
+  return out.grass;
 }
 // A tree on a field (0.2.9): a sprout, then a young tree getting bigger, then a full tree with its apples (the same size
 // as a wild one: the squares round it are kept empty), or its stump once it's chopped. Built once per field.
@@ -1217,6 +1265,12 @@ export function drawCrop(th) {
     const n = stage === 'grown' && !stump ? cropBerriesNow(th) : 0;
     c.apples.forEach((m, i) => { m.visible = i < n; });
     setTreeSpot(th, stump ? 'stump' : stage === 'sprout' ? null : 'tree');
+    return;
+  }
+  if (c.grass) { // tall grass (0.2.12): short blades growing taller; grown, with seed heads, or cut to stubble till it grows back
+    const n = stage === 'grown' ? cropBerriesNow(th) : 0;
+    c.grass.scale.y = stage === 'grown' ? (n ? 1 : 0.22) : 0.15 + 0.75 * k;
+    c.heads.visible = n > 0;
     return;
   }
   c.sprout.visible = stage === 'sprout';
@@ -1334,16 +1388,31 @@ Object.assign(TASK_KINDS, {
     start(t) {
       const th = placed.get(t.id), def = th && cropOf(th);
       if (!def) { nextTask(); return; }
-      const src = def.like, kind = Object.keys(src.harvest)[0];
-      const no = () => (cropK(th) < 1 ? 'Not grown yet' : cropIsStump(th) ? "It's a stump, growing back" : cropBerriesNow(th) < 1 ? `Next ${ITEMS[kind].name.toLowerCase()} in ${cropNextIn(th)}` : carryNo({ [kind]: 1 }));
+      const src = def.like, sd = src.plant && t.do === 'seeds' ? src.seeds : null, gets = sd ? sd.gives : src.harvest, kind = Object.keys(gets)[0]; // (tall grass: its seeds, 0.2.12)
+      const no = () => (cropK(th) < 1 ? 'Not grown yet' : cropIsStump(th) ? "It's a stump, growing back" : cropBerriesNow(th) < 1 ? (src.plant ? `Grows back in ${cropNextIn(th)}` : `Next ${ITEMS[kind].name.toLowerCase()} in ${cropNextIn(th)}`) : carryNo({ [kind]: 1 }));
       if (no()) { showTag(no(), headTop(), 2); nextTask(); return; }
       goNear(th, () => {
         if (!placed.has(th.id) || !cropOf(th) || no()) { if (cropOf(th)) showTag(no(), headTop(), 2); nextTask(); return; }
         face(th.x, th.z);
-        showTag(`${src.verb}…`, headTop(), 2, src.seconds * slowness() + 0.3);
+        const tool = src.plant ? (!sd && src.tool && src.toolSeconds && hasTool(src.tool) ? src.tool : null) : cropPickCount(th) > 1 ? src.tool : null; // (grass: a knife cuts it faster)
+        const secs = sd ? sd.seconds : src.plant && tool ? src.toolSeconds : src.seconds;
+        if (src.plant && tool) { you.tool = tool; drawHeld(); }
+        showTag(`${(sd || src).verb}…`, headTop(), 2, secs * slowness() + 0.3);
         game.tagLabel.busy = true;
-        startAction({ pose: src.pose, seconds: src.seconds, tool: cropPickCount(th) > 1 ? src.tool : null, end: () => {
+        startAction({ pose: src.pose, seconds: secs, tool, end: () => {
           if (!placed.has(th.id) || !cropOf(th) || no()) return;
+          if (src.plant) { // tall grass (0.2.12): what it gives, then it's cut till it grows back (the server sends when)
+            const full = carryNo(gets);
+            if (full) { showTag(full, headTop(), 2); return; }
+            for (const [k, n] of Object.entries(gets)) addToCarry(k, n);
+            th.crop.berries = plantCut(src, Date.now(), Math.random()); // (rules.js)
+            drawCrop(th);
+            spendEnergy('harvest');
+            drawHeld(); drawCarry();
+            showGain(Object.entries(gets).map(([k, n]) => `+${countLabel(k, n).toLowerCase()}`).join(', '));
+            sendNow({ t: 'harvest', id: th.id, ...(sd ? { do: 'seeds' } : {}) });
+            return;
+          }
           const n = cropPickCount(th);
           const full = carryNo({ [kind]: n });
           if (full) { showTag(full, headTop(), 2); return; } // (the same as a wild bush)
@@ -1359,7 +1428,7 @@ Object.assign(TASK_KINDS, {
         } });
       });
     },
-    name: (t, now) => { const def = cropOf(placed.get(t.id) || {}), src = def ? def.like : null; return now ? (src ? src.verb : 'Picking') : (src && src.action) || 'Pick'; },
+    name: (t, now) => { const def = cropOf(placed.get(t.id) || {}), src0 = def ? def.like : null, src = src0 && src0.plant && t.do === 'seeds' ? src0.seeds || src0 : src0; return now ? (src ? src.verb : 'Picking') : (src && src.action) || 'Pick'; },
     spot: placedSpot,
   },
   // a tree on a field (0.2.9): chop it down with the axe (its apples fall, the stump grows back), or dig up its stump
@@ -1400,6 +1469,11 @@ export function fieldActions(th) {
     out.push({ label: 'Dig up stump', note: !mine ? 'Only in your camp' : axe ? `${(CHOPPING.stump || {}).seconds || 10} s` : toolNeed(CHOPPING.tool), disabled: !mine || !axe,
       run: () => queueTask({ type: 'treeCrop', id: th.id, do: 'dig' }) },
     { label: `Grows back in ${stumpBackIn(th)}`, disabled: true, run: () => {} });
+  } else if (def.like.plant) { // tall grass (0.2.12): cut it, or gather its seeds, just like a wild clump
+    const src = def.like, n = cropBerriesNow(th), queued = allTasks().filter((q) => q.type === 'harvest' && q.id === th.id).length, fast = src.tool && hasTool(src.tool);
+    out.push({ label: src.action, disabled: n - queued < 1, run: () => queueTask({ type: 'harvest', id: th.id }),
+      note: n < 1 ? `Grows back in ${cropNextIn(th)}` : fast ? `${src.toolSeconds || src.seconds} s` : `${src.seconds} s${src.tool && ITEMS[src.tool] ? ` · faster with a ${ITEMS[src.tool].name.toLowerCase()}` : ''}` });
+    if (src.seeds) out.push({ label: src.seeds.action, note: n < 1 ? '' : `${src.seeds.seconds} s`, disabled: n - queued < 1, run: () => queueTask({ type: 'harvest', id: th.id, do: 'seeds' }) });
   } else {
     const src = def.like, kind = Object.keys(src.harvest)[0], n = cropBerriesNow(th);
     const queued = allTasks().filter((q) => q.type === 'harvest' && q.id === th.id).length;

@@ -109,7 +109,7 @@ const LIVE_SET = {
   hungerPerHour: (v) => { if (STAT.hunger) STAT.hunger.perHour = -v; },
   thirstPerHour: (v) => { if (STAT.thirst) STAT.thirst.perHour = -v; },
   restPerHour: (v) => { if (STAT.rest) STAT.rest.perHour = -v; },
-  cropGrowHours: (v) => { for (const c of Object.values(CROPS)) c.growMs = v * 3600000; }, // (placeables.js: the crops show it within a second)
+  cropGrowHours: (v, live) => { for (const c of Object.values(CROPS)) c.growMs = live ? v * 3600000 : c.ownMs; }, // (placeables.js: the crops show it within a second). Not set: each crop its own time (0.2.12: grass takes 6 h, berries a day)
 };
 const LIVE_BASE = { maxPlaying: SETTINGS.maxPlaying, toolSlots: SETTINGS.toolSlots ?? 7, inventorySquares: SETTINGS.inventorySquares ?? 10, stackSize: SETTINGS.stackSize ?? 10, societyMax: (DATA.societies || {}).maxMembers ?? 3, respawnMinutes: SETTINGS.respawnMinutes, berryRegrowHours: (BERRY_SOURCE() || {}).regrowHours,
   treeRegrowDays: daysSpan(CHOP.regrowDays)[0], treeRegrowDaysMost: daysSpan(CHOP.regrowDays)[1], boulderRegrowDays: MINE.regrowDays ?? 3, rockBackHours: MINE.rockBackHours ?? 4, fadeDays: SETTINGS.fadeDays ?? 7,
@@ -118,7 +118,7 @@ const LIVE_BASE = { maxPlaying: SETTINGS.maxPlaying, toolSlots: SETTINGS.toolSlo
   cropGrowHours: (Object.values(DATA.crops || {})[0] || {}).growHours ?? 24 };
 function applyLive(live) {
   if (you.stats && !you.dead) tickStats(); // needs up to now at the old rate first
-  for (const [id, set] of Object.entries(LIVE_SET)) { const v = live && live[id] != null ? live[id] : LIVE_BASE[id]; if (v != null) set(v); }
+  for (const [id, set] of Object.entries(LIVE_SET)) { const on = !!live && live[id] != null, v = on ? live[id] : LIVE_BASE[id]; if (v != null) set(v, on); }
 }
 
 /* ---------- live item and recipe numbers: the admin changes them, every game uses them (server/src/live-items.js) ----------
