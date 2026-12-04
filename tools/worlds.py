@@ -165,12 +165,16 @@ def problems(d):
         w = f'crops.{k}'
         known(c.get('seed'), f'{w}.seed')
         known(c.get('on', 'field'), f'{w}.on', placeables, 'placeable')
-        if c.get('like') is not None: known(c['like'], f'{w}.like', d.get('sources', {}), 'source')
+        if c.get('like') is not None: known(c['like'], f'{w}.like', {**d.get('sources', {}), **d.get('plants', {})}, 'source or plant')  # (a plant: tall grass on a field, 0.2.12)
         if not (isinstance(c.get('growHours'), (int, float)) and c['growHours'] > 0): out.append(f'{w}.growHours should be a number above 0')
     seeds = [p.get('seed') for p in d.get('plants', {}).values()]
     if len(set(seeds)) != len(seeds) or None in seeds: out.append('plants: each plant needs its own "seed" number (so the rest of the world never moves)')
     for k, p in d.get('plants', {}).items():
         counts(p.get('gives'), f'plants.{k}.gives')
+        sd = p.get('seeds')
+        if sd is not None:  # (0.2.12: gathering tall grass's seeds)
+            if not (isinstance(sd, dict) and sd.get('action') and sd.get('verb') and isinstance(sd.get('seconds'), (int, float)) and sd['seconds'] > 0): out.append(f'plants.{k}.seeds: needs action, verb, gives and seconds (above 0)')
+            else: counts(sd.get('gives'), f'plants.{k}.seeds.gives')
         if p.get('tool') is not None: known(p['tool'], f'plants.{k}.tool')
         if p.get('toolNeeded') and not (p.get('tool') and (items.get(p['tool']) or {}).get('tool')): out.append(f'plants.{k}.toolNeeded: needs "tool", the id of a tool')
         look = p.get('look') or {}
@@ -256,6 +260,7 @@ def server_files(d):
         'sources': {k: {'gives': v.get('gives'), 'harvest': v.get('harvest'), 'water': bool(v.get('water')), 'tool': v.get('tool'), 'toolHarvest': v.get('toolHarvest'), 'regrowHours': v.get('regrowHours', 0), 'holds': v.get('holds'), 'fish': v.get('fish'), 'seconds': v.get('seconds', 2), 'pose': v.get('pose')} for k, v in srcs.items()},
         'plants': {k: {'gives': v.get('gives', {}), 'count': v.get('count', 40), 'regrowHours': v.get('regrowHours', 2), 'tool': v.get('tool'),
                        'seconds': v.get('seconds', 6), 'toolSeconds': v.get('toolSeconds'), 'pose': v.get('pose'),
+                       **({'seeds': {'gives': v['seeds'].get('gives') or {}, 'seconds': v['seeds'].get('seconds', 3)}} if v.get('seeds') else {}),  # (gathering its seeds, 0.2.12)
                        **({'toolNeeded': True} if v.get('toolNeeded') else {})} for k, v in d.get('plants', {}).items()},
         'berryKind': berry,
         'carryCapacity': d['settings']['carryCapacity'],

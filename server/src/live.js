@@ -7,6 +7,7 @@ import { G, HOUR, BERRY_SRC } from './shared.js';
 import { daysSpan } from './rules.js';
 
 const need = (id) => (G.needs || []).find((s) => s.id === id) || {};
+const CROP_OWN = Object.fromEntries(Object.entries(G.crops || {}).map(([k, c]) => [k, c.growHours || 24])); // each crop's own grow time, from game-data.json
 const inside = (key) => (G[key] = G[key] || {});
 const wildEvery = () => { const W = inside('wild'); return (W.everyHours = W.everyHours || {}); };
 // needs drop, so "drops 4.2 per hour" is a perHour of -4.2
@@ -34,8 +35,9 @@ const RULES = {
   hungerPerHour: drop('hunger'),
   thirstPerHour: drop('thirst'),
   restPerHour: drop('rest'),
-  // how long a crop on a farm field takes to grow (0.1.18): one number for every crop (placed.js cropGrowMs reads it)
-  cropGrowHours: { get: () => (Object.values(G.crops || {})[0] || {}).growHours || 24, set: (v) => { for (const c of Object.values(G.crops || {})) c.growHours = v; } },
+  // how long a crop on a farm field takes to grow (0.1.18): one number for every crop (placed.js cropGrowMs reads it).
+  // Not set by the admin: each crop takes its own time (0.2.12: tall grass 6 hours, a berry bush a day)
+  cropGrowHours: { get: () => (Object.values(G.crops || {})[0] || {}).growHours || 24, set: (v, world, live) => { for (const [k, c] of Object.entries(G.crops || {})) c.growHours = live ? v : CROP_OWN[k]; } },
 };
 export const LIVE_LIST = (G.liveSettings || []).filter((d) => RULES[d.id]);
 const BASE = Object.fromEntries(LIVE_LIST.map((d) => [d.id, RULES[d.id].get()])); // the numbers from game-data.json
@@ -49,7 +51,7 @@ function tidy(d, v) {
 }
 
 export const liveMethods = {
-  applyLive() { for (const d of LIVE_LIST) RULES[d.id].set(this.live[d.id] != null ? this.live[d.id] : BASE[d.id], this); },
+  applyLive() { for (const d of LIVE_LIST) RULES[d.id].set(this.live[d.id] != null ? this.live[d.id] : BASE[d.id], this, this.live[d.id] != null); },
   liveView() { return LIVE_LIST.map((d) => ({ id: d.id, value: RULES[d.id].get(), base: BASE[d.id], changed: this.live[d.id] != null })); },
   // value null: back to game-data.json's number
   async setLive(id, value) {

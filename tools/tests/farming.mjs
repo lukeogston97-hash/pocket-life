@@ -147,6 +147,37 @@ await w.webSocketMessage(adm, JSON.stringify({ t: 'a.live', id: 'cropGrowHours',
 await wait(5);
 expect(!canPick(), 'and back to 24 h with Reset: still growing');
 
+console.log('G. tall grass on a field (0.2.12): grass seeds, grown in about 6 hours, cut like the wild one');
+expect(!canPick() && DATA.crops['tall-grass'].growHours === 6, 'after Reset each crop takes its own time again (grass 6 h, berries a day)');
+const gf = { id: 500, kind: 'field', x: 21.5, z: 22.5, rot: 0, built: true, at: Date.now() };
+w.placedList().push(gf);
+Object.assign(kim, { x: 21.5, z: 21.5, carry: { 'grass-seeds': 1 }, bar: {}, wear: {} });
+await fresh(); got = await ask(kimS, { t: 'plant', id: gf.id, seed: 'grass-seeds' });
+expect(gf.crop && gf.crop.kind === 'tall-grass' && !kim.carry['grass-seeds'], 'grass seeds planted: tall grass', JSON.stringify(gf.crop));
+gf.crop.at = Date.now() - 5.9 * HOUR;
+got = await ask(kimS, { t: 'harvest', id: gf.id });
+expect(said(got) === 'Not grown yet', 'still growing after 5.9 hours', said(got));
+gf.crop.at = Date.now() - 6 * HOUR - 1000;
+await fresh(); got = await ask(kimS, { t: 'harvest', id: gf.id });
+const back = gf.crop.berries ? gf.crop.berries[1] + 4 * HOUR - Date.now() : 0;
+expect(kim.carry.twine === 1 && gf.crop.berries[0] === 0 && back > 0.95 * HOUR && back <= 4 * HOUR, 'grown after 6 hours: Cut grass gives 1 twine, and it grows back in 1 to 4 hours', `${(back / HOUR).toFixed(2)} h`);
+await fresh(); got = await ask(kimS, { t: 'harvest', id: gf.id });
+expect(said(got) === 'It has to grow back first' && kim.carry.twine === 1, 'cut: nothing more till it grows back', said(got));
+gf.crop.berries = null; Object.assign(kim, { carry: { twine: 1, knife: 1 }, bar: { knife: 1 }, wear: {} });
+await fresh(); got = await ask(kimS, { t: 'harvest', id: gf.id });
+expect(kim.carry.twine === 2 && [].concat(kim.wear.knife)[0] === DATA.items.knife.tool.uses - 1, 'with the knife on the tool bar it takes a use, like wild grass', JSON.stringify(kim.wear));
+gf.crop.berries = null;
+await fresh(); got = await ask(kimS, { t: 'harvest', id: gf.id, do: 'seeds' });
+expect(kim.carry['grass-seeds'] === 1 && kim.carry.twine === 2 && gf.crop.berries[0] === 0 && [].concat(kim.wear.knife)[0] === DATA.items.knife.tool.uses - 1, 'Gather seeds: 1 grass seeds, the grass is cut, no knife use', JSON.stringify(kim.carry));
+gf.crop.berries = null; Object.assign(pat, { x: 21.5, z: 23.5 });
+got = await ask(patS, { t: 'harvest', id: gf.id });
+expect(said(got).startsWith('This belongs to') && !pat.carry.twine, "Pat can't cut Kim's grass", said(got));
+kim.tasks = w.cleanTasks([{ type: 'harvest', id: gf.id, do: 'seeds' }, { type: 'harvest', id: gf.id }]);
+const howS = w.taskHow(kim, kim.tasks[0], null, Date.now()), howC = w.taskHow(kim, kim.tasks[1], null, Date.now());
+expect(kim.tasks[0].do === 'seeds' && howS && howS.seconds === 3 && howC && howC.seconds === 2, 'away: Gather seeds takes 3 s, cutting with the knife 2 s', `${JSON.stringify(howS)} ${JSON.stringify(howC)}`);
+w.finishTask(kim);
+expect(kim.carry['grass-seeds'] === 2 && gf.crop.berries[0] === 0, 'and they gather the seeds while away', JSON.stringify(kim.carry));
+
 const failed = results.filter((r) => !r).length;
 console.log(failed ? `\n${failed} of ${results.length} FAILED` : `\nall ${results.length} ok`);
 process.exit(failed ? 1 : 0);

@@ -382,6 +382,8 @@ function thingActions(t) {
     return [{ label: def.action || 'Cut', disabled: !ready || noTool,
       note: !ready ? `Grows back in ${growsIn(c)}` : noTool ? toolWhy(def.tool) : fast ? `${def.toolSeconds || def.seconds} s` : `${def.seconds} s${def.tool ? ` · faster with a ${ITEMS[def.tool].name.toLowerCase()}` : ''}`,
       run: () => queueTask({ type: 'cut', plant: t.plant, i: t.i, x: t.x, z: t.z }) },
+      ...(def.seeds ? [{ label: def.seeds.action || 'Gather seeds', note: ready ? `${def.seeds.seconds || 3} s` : '', disabled: !ready, // (0.2.12: grass seeds, grown on a farm field)
+        run: () => queueTask({ type: 'cut', plant: t.plant, i: t.i, x: t.x, z: t.z, do: 'seeds' }) }] : []),
       ...(rule ? [clearAction(rule.action || 'Clear', t.x, t.z, rule, { type: 'clear', what: 'plant', plant: t.plant, idx: t.i, x: t.x, z: t.z })] : []),
       { label: 'Walk here', foot: true, run: () => walkFirst(V(t.x + 0.7, 0, t.z)) }];
   }

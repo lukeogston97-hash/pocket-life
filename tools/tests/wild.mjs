@@ -239,6 +239,15 @@ await ask(adm, { t: 'a.live', id: 'wildTreeHours', value: 5 });
 expect(DATA.wild && w.wildKinds().find((k) => k.kind === 'tree').every === 5, 'and a changed one is used straight away');
 await ask(adm, { t: 'a.live', id: 'wildTreeHours', value: null });
 
+console.log('Z. gathering seeds from wild tall grass (0.2.12)');
+at(kim, 46, 40.5); kim.carry = {}; kim.bar = {}; kim.wear = {};
+if (W.plants && W.plants.tallGrass) delete W.plants.tallGrass[1];
+await fresh(); got = await ask(kimS, { t: 'cut', plant: 'tallGrass', i: 1, do: 'seeds' });
+const readyS = ((W.plants || {}).tallGrass || {})[1] || 0;
+expect(kim.carry['grass-seeds'] === 1 && !kim.carry.twine && readyS > Date.now() + 0.9 * HOUR, 'Gather seeds: 1 grass seeds, and the clump is cut', JSON.stringify(kim.carry));
+await fresh(); got = await ask(kimS, { t: 'cut', plant: 'tallGrass', i: 1, do: 'seeds' });
+expect(got.some((m) => m.t === 'cutNo' && m.do === 'seeds') && kim.carry['grass-seeds'] === 1, 'not again till it grows back (and the game is told it was seeds)');
+
 const bad = results.filter((r) => !r).length;
 console.log(`\n${results.length - bad} of ${results.length} as they should be${bad ? `, ${bad} NOT` : ''}`);
 process.exit(bad ? 1 : 0);

@@ -4,7 +4,7 @@
 // `at`, so nothing has to tick. It goes out by itself when that runs out, whether or not anyone is watching.
 // These are methods of the World (index.js adds them to it), so `this` is the world.
 import { G, num, HOUR, laidNow } from './shared.js';
-import { fireRuleOf, seatSpotOf, cropGrowth, cropTree, frontSpotOf } from './rules.js';
+import { fireRuleOf, seatSpotOf, cropGrowth, cropTree, frontSpotOf, plantAsSource } from './rules.js';
 
 export const PLACEABLES = G.placeables || {};
 // Farming (0.1.18): a farm field is a placed thing dug with a tool (PLACEABLES.field.madeWith, the stone hoe) instead
@@ -12,7 +12,15 @@ export const PLACEABLES = G.placeables || {};
 // was planted, berries: [count, from] once some have been picked, like a wild bush's). It grows by itself: how grown
 // is worked out from `at` (rules.js cropGrowth), so nothing has to tick. Once grown it's picked like its "like" source.
 export const CROPS = G.crops || {};
-export const cropSource = (crop) => { const def = crop && CROPS[crop.kind]; return def && def.like ? (G.sources || {})[def.like] || null : null; };
+// like: a source (a berry bush), or a plant (0.2.12: tall grass on a field, cut like the wild one: rules.js plantAsSource)
+const PLANT_SRC = {};
+export const cropSource = (crop) => {
+  const def = crop && CROPS[crop.kind], like = def && def.like;
+  if (!like) return null;
+  if (Object.hasOwn(G.sources || {}, like)) return G.sources[like];
+  if (!Object.hasOwn(G.plants || {}, like)) return null;
+  return (PLANT_SRC[like] = PLANT_SRC[like] || plantAsSource(like, G.plants[like]));
+};
 export const cropGrowMs = (crop) => ((CROPS[crop.kind] || {}).growHours || 24) * HOUR;
 export const cropGrown = (crop, now = Date.now()) => cropGrowth(crop.at, cropGrowMs(crop), now) >= 1;
 // A tree on a farm field (a crop with "tree", 0.2.9: the apple tree): chopped, it's a stump (crop.stump: when) till it

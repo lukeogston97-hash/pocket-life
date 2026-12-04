@@ -1,6 +1,6 @@
 {
   "_generated": "Made from content/*.json by python3 tools/worlds.py test-build. Edit those files, not this one.",
-  "version": "0.2.11",
+  "version": "0.2.12",
   "build": 1,
   "era": 1,
   "server": "wss://pocket-life.misty-glade-6e8e.workers.dev/world",
@@ -1841,6 +1841,19 @@
         "colour": "#5b3a24"
       },
       "startInWorld": 0
+    },
+    "grass-seeds": {
+      "name": "Grass seeds",
+      "about": "Gathered from tall grass. Plant them on a farm field in your camp and tall grass grows in about 6 hours.",
+      "plural": "Grass seeds",
+      "weight": 1,
+      "group": "Misc",
+      "look": {
+        "shape": "seeds",
+        "size": 0.05,
+        "colour": "#d9c785"
+      },
+      "startInWorld": 0
     }
   },
   "recipes": [
@@ -2625,6 +2638,16 @@
   },
   "devlog": [
     {
+      "version": "0.2.12",
+      "date": "2026-12-05",
+      "added": [
+        "Grass seeds: gather them from tall grass, then grow your own tall grass on a farm field"
+      ],
+      "fixed": [
+        "Crates go right next to each other and to the shelter, and never block a crate's front"
+      ]
+    },
+    {
       "version": "0.2.11",
       "date": "2026-11-30",
       "improved": [
@@ -2837,6 +2860,14 @@
       "nearStart": 12,
       "seed": 4127,
       "pose": "pick",
+      "seeds": {
+        "action": "Gather seeds",
+        "verb": "Gathering seeds",
+        "gives": {
+          "grass-seeds": 1
+        },
+        "seconds": 3
+      },
       "look": {
         "blades": 14,
         "height": 1.0,
@@ -3089,6 +3120,14 @@
         "stumpBackHours": 24
       },
       "room": 1
+    },
+    "tall-grass": {
+      "name": "Tall grass",
+      "seed": "grass-seeds",
+      "on": "field",
+      "growHours": 6,
+      "plantSeconds": 3,
+      "like": "tallGrass"
     }
   },
   "appleTrees": {

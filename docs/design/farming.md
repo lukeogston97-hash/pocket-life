@@ -40,5 +40,15 @@ Decided with Luke 26 Nov 2026 (0.1.18, built in one test build: "Build it all in
 ## Apple trees on fields (0.2.9)
 - Apple seeds grow an apple tree on a field in a day; it needs the squares round its field empty, is picked like a wild one, chopped to a stump that grows back in a day, and its stump can be dug up (the field is empty again). The whole of it is in wild.md.
 
+## Tall grass on fields, and grass seeds (0.2.12)
+- Luke (5 Dec 2026): "what about grass to get renewable twine?". Twine already grew back in the wild (a cut clump is stubble for 1 to 4 hours), but you couldn't grow your own in your camp. He said yes to Claude's plan: "lets do it".
+- Gather seeds: a second button on any grown tall grass, wild or on a field, under Cut grass. 3 s by hand, gives 1 grass seeds, and leaves the clump cut, the same as cutting it (plants.tallGrass.seeds in content/world.json: action, verb, gives, seconds).
+- Grass seeds (an item, Misc, weighs 1): plant them on a farm field like berry seeds. Tall grass grows in about 6 hours (crops.tall-grass growHours 6), shown as short blades getting taller.
+- Grown, it's cut just like a wild clump: Cut grass (5 s by hand, 2 s with the stone knife on the tool bar, which takes a use), 1 twine, then stubble till it grows back at a random time in 1 to 4 hours. Gather seeds works on it too. Only your camp can use it (the camp rules, like berry bushes). Inspect: "Tall grass · ready to cut", "Tall grass · grows back in 2 h".
+- How: the crop's like is a plant (tallGrass) instead of a source. rules.js plantAsSource turns the plant into a source that holds 1 (so picking, growing back, the admin's Grow now and Regrow everything, away tasks all work as for berries) and plantCut sets when it grows back. Its numbers are the wild plant's, so changing tall grass changes both. The look: grassPatch in game/placeables.js, blades and seed heads from the plant's look in 9 clumps along the rows, built once and shared (a field is two draws).
+- Messages: harvest and cut take do: 'seeds' (the server, away tasks and the game). cutNo says do: 'seeds' so the game takes back the seeds, not twine.
+- Fixed on the way: the admin's Planted crops grow in set every crop to the first crop's time (a day) even when it wasn't changed. Now each crop keeps its own time until the admin sets one (live.js CROP_OWN, the game's c.ownMs).
+- Checks: farming.mjs G, wild.mjs Z (quick), grass_field (browser).
+
 ## Later (not decided)
 - Watering, more crops (each a crops entry with its own seed and like), scarecrows or fences, crops that die if left, autopilot picking your own bushes.

@@ -339,6 +339,16 @@
       "places": null,
       "startInWorld": 0,
       "spawnsNear": null
+    },
+    "grass-seeds": {
+      "name": "Grass seeds",
+      "plural": "Grass seeds",
+      "weight": 1,
+      "eat": null,
+      "uses": 0,
+      "places": null,
+      "startInWorld": 0,
+      "spawnsNear": null
     }
   },
   "recipes": {
@@ -607,7 +617,13 @@
       "tool": "knife",
       "seconds": 5,
       "toolSeconds": 2,
-      "pose": "pick"
+      "pose": "pick",
+      "seeds": {
+        "gives": {
+          "grass-seeds": 1
+        },
+        "seconds": 3
+      }
     }
   },
   "berryKind": "berry",
@@ -827,6 +843,14 @@
         "stumpBackHours": 24
       },
       "room": 1
+    },
+    "tall-grass": {
+      "name": "Tall grass",
+      "seed": "grass-seeds",
+      "on": "field",
+      "growHours": 6,
+      "plantSeconds": 3,
+      "like": "tallGrass"
     }
   },
   "liveSettings": [

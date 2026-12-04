@@ -33,6 +33,13 @@ Decided with Luke 27 Nov 2026, built as 0.2.2 test 1.
 - Admin: a crate's tap menu has Empty it (what's in it goes on the ground round it, tools keeping their wear; it says what's in it, and it's in the Log as Empty storage). Remove puts what's in it on the ground too. The World tab counts "Small wooden crates 2 (1 with things in)".
 - Checks: tools/tests/storage.mjs (quick, server only) and `storage` (browser).
 
+## Side by side (0.2.12)
+- Luke (5 Dec 2026): crates "need to be able to be placed next to each other". What was in the way, found by trying it:
+  - A thing bigger than one square (the basic shelter, 2 x 2) blocked the squares round it with "Not enough room here": only a placed thing's middle was skipped in the ground check, not each of its squares. Now every square of a placed thing is skipped there, so placeClash decides between placed things (placedAt in game/placeables.js).
+  - A crate could go on another crate's front, so the first couldn't be opened any more, or face into another thing so it couldn't be opened itself. Now: "Leave room in front of the small wooden crate" and "Turn it so its front is clear" (frontClash in rules.js; farm fields, walked over, don't count).
+  - The campfire keeps 1.5 m clear for its seats, and the red message said "Too close to another one", which read like the other crate. It now names what it's too close to ("Too close to the campfire").
+- Crates side by side were already fine. The browser check grass_field tries a crate right next to the shelter, on a crate's front and facing into one.
+
 ## Later (not decided)
 - The woven basket (needs a recipe with a bit more to it), a bigger wooden crate (10 squares), a workbench for planks.
 - A put-in task (drag onto a crate in the world, or carry on while away), your person using the crate while you're away, food going off with a drying rack, trading between camps.

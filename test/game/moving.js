@@ -575,8 +575,9 @@ function eatOne(kind) {
 // cutting a plant (tall grass): by hand it takes a while, with the right tool (a knife) it's quick. What it gives goes
 // straight into your inventory; the server has the final say (if someone cut it first, it's taken back)
 function doCut(t) {
-  const def = PLANTS[t.plant], c = plants[t.plant] && plants[t.plant].clumps[t.i];
-  if (!def || !c) { nextTask(); return; }
+  const def0 = PLANTS[t.plant], c = plants[t.plant] && plants[t.plant].clumps[t.i], sd = def0 && t.do === 'seeds' ? def0.seeds : null;
+  if (!def0 || !c || (t.do === 'seeds' && !sd)) { nextTask(); return; }
+  const def = sd ? { ...def0, gives: sd.gives, seconds: sd.seconds || 3, verb: sd.verb, tool: null, toolNeeded: false } : def0; // gathering its seeds (0.2.12): by hand, and the clump is left cut
   if (c.cleared) { showTag("It's been cleared", headTop(), 2); nextTask(); return; } // (0.2.9)
   if (!plantReady(c)) { showTag(`Grows back in ${growsIn(c)}`, headTop(), 2); nextTask(); return; }
   const no = carryNo(def.gives);
@@ -593,7 +594,7 @@ function doCut(t) {
     for (const [k, n] of Object.entries(def.gives || {})) addToCarry(k, n);
     setPlant(t.plant, t.i, Date.now() + 2 * 3600000); // the server sends the real time it grows back
     spendEnergy('harvest');
-    game.sendAct({ t: 'cut', plant: t.plant, i: t.i });
+    game.sendAct({ t: 'cut', plant: t.plant, i: t.i, ...(sd ? { do: 'seeds' } : {}) });
     drawHeld();
     drawCarry();
     showGain(Object.entries(def.gives || {}).map(([k, n]) => `+${countLabel(k, n).toLowerCase()}`).join(', '));
@@ -809,7 +810,7 @@ export function taskName(t, now) {
     return src.action || (harvests(src) ? `Pick ${ITEMS[Object.keys(src.harvest)[0]].plural.toLowerCase()}` : `Use ${src.name.toLowerCase()}`);
   }
   if (t.type === 'drop') return now ? 'Putting down' : `Drop ${countLabel(t.kind, t.n).toLowerCase()}`;
-  if (t.type === 'cut') return now ? `${(PLANTS[t.plant] || {}).verb || 'Cutting'}` : (PLANTS[t.plant] || {}).action || 'Cut';
+  if (t.type === 'cut') { const d = PLANTS[t.plant] || {}, w = t.do === 'seeds' && d.seeds ? d.seeds : d; return now ? `${w.verb || 'Cutting'}` : w.action || 'Cut'; } // (Gather seeds, 0.2.12)
   if (t.type === 'chop') return t.what === 'tree' ? (now ? 'Chopping a tree' : 'Chop tree') : t.what === 'stump' || t.what === 'oldStump' ? (now ? 'Digging up a stump' : 'Dig up stump') : (now ? 'Chopping into sticks' : 'Chop into sticks');
   if (t.type === 'walk') return now ? 'Walking' : 'Walk there';
   if (TASK_KINDS[t.type]) return TASK_KINDS[t.type].name(t, now);

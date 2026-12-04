@@ -51,7 +51,7 @@ export function cleanTasks(list) {
     if (has(G.plants, t.plant)) c.plant = t.plant;
     if (has(G.sources, t.source)) c.source = t.source;
     if (WHATS.includes(t.what) || has(G.items, t.what)) c.what = t.what; // (a log being chopped: its kind)
-    if (['add', 'light', 'out', 'chop', 'dig'].includes(t.do)) c.do = t.do; // (chop and dig: a tree on a farm field, 0.2.9)
+    if (['add', 'light', 'out', 'chop', 'dig', 'seeds'].includes(t.do)) c.do = t.do; // (chop and dig: a tree on a farm field, 0.2.9; seeds: gathering tall grass's seeds, 0.2.12)
     if (t.water === true) c.water = true;
     if (NEEDS[c.type].every((k) => c[k] !== undefined)) out.push(c);
   }
@@ -146,7 +146,8 @@ export const taskMethods = {
         return spot ? { to: toward(at, spot, stop), seconds: rule.seconds, pose: 'chop' } : null;
       }
       case 'cut': {
-        const def = (G.plants || {})[task.plant], i = task.i;
+        const def0 = (G.plants || {})[task.plant], i = task.i, sd = task.do === 'seeds' && def0 && def0.seeds;
+        const def = sd ? { ...def0, gives: sd.gives, seconds: sd.seconds, tool: null, toolNeeded: false } : def0; // (gathering its seeds, 0.2.12)
         if (!def || i == null || !this.isPlant(task.plant, i) || this.isCleared('plant', i, task.plant) || !this.canCarry(p, def.gives || {})) return null; // (cleared: 0.2.9)
         const ready = ((w.plants || {})[task.plant] || {})[i];
         if (ready && ready > Math.max(t, Date.now())) return null; // not grown back yet
@@ -232,8 +233,10 @@ export const taskMethods = {
       }
       case 'harvest': {
         const th = this.placedById(task.id), src = th && th.crop && cropSource(th.crop);
-        if (!src || !src.harvest || !cropGrown(th.crop) || cropBerries(th.crop) < 1 || !this.canCarry(p, src.harvest)) return null;
-        return { to: nearThing(th), seconds: src.seconds || 2, pose: src.pose || 'pick' };
+        const sd = src && src.plant && task.do === 'seeds' ? src.seeds : null; // (tall grass on a field: its seeds, 0.2.12)
+        if (!src || !src.harvest || !cropGrown(th.crop) || cropBerries(th.crop) < 1 || !this.canCarry(p, sd ? sd.gives : src.harvest)) return null;
+        const secs = sd ? sd.seconds : src.toolSeconds && src.tool && onBar(p, src.tool, G) ? src.toolSeconds : src.seconds; // (a knife cuts grass faster)
+        return { to: nearThing(th), seconds: secs || 2, pose: src.pose || 'pick' };
       }
       // picking apples off a wild apple tree (0.2.9)
       case 'apple': {
@@ -287,7 +290,7 @@ export const taskMethods = {
         return { t: 'drop', items };
       }
       case 'chop': return { t: 'chop', what: task.what, idx: task.idx, id: task.id, x: task.x, z: task.z };
-      case 'cut': return { t: 'cut', plant: task.plant, i: task.i };
+      case 'cut': return { t: 'cut', plant: task.plant, i: task.i, ...(task.do === 'seeds' ? { do: 'seeds' } : {}) };
       case 'mine': return { t: 'quarry', what: task.what, idx: task.idx, x: num(p.x), z: num(p.z) };
       case 'fish': return { t: 'fish' };
       case 'place': return { t: 'place', kind: task.item, x: task.x, z: task.z, rot: task.rot || 0 };
@@ -300,7 +303,7 @@ export const taskMethods = {
       case 'dig': return { t: 'dig', kind: task.kind, x: task.x, z: task.z, rot: task.rot || 0 };
       case 'flatten': return { t: 'flatten', id: task.id };
       case 'plant': return { t: 'plant', id: task.id, seed: task.seed };
-      case 'harvest': return { t: 'harvest', id: task.id };
+      case 'harvest': return { t: 'harvest', id: task.id, ...(task.do === 'seeds' ? { do: 'seeds' } : {}) };
       case 'bed': return { t: 'sleep', on: true, bed: task.id };
       case 'apple': return { t: 'apple', idx: task.idx };
       case 'clear': return { t: 'clear', what: task.what, idx: task.idx, plant: task.plant };

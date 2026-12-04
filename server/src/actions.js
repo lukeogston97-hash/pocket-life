@@ -5,7 +5,7 @@
 // world (index.js), so this.send() tells everyone. Remember a spam limit in LIMITS (shared.js) for anything new.
 import { PLACEABLES, fireRule, seatAt, CROPS, cropSource, cropGrown, cropBerries, cropTreeDef, cropIsStump, cropPickFrom, storageOf, storeNoun, storable, storeWear, bedOf, bedFront } from './placed.js';
 import { SOC, socMax, INVITE_MS } from './societies.js';
-import { fuelRoom, placeSnap, placeClash, roomClash, berryPicked, storeRoom } from './rules.js';
+import { fuelRoom, placeSnap, placeClash, roomClash, berryPicked, storeRoom, plantCut } from './rules.js';
 import { FILTER, G, starText, badName, freshStats, addCarry, carryNo, takeCarry, wearList, applyGives, eatOne, craft, spend, clean, blank, num, kindOk, START, REST, BERRY_SRC, cleanLook, REPORTS_KEEP, laidNow, onBar, equipTool, unequipTool, HOUR } from './shared.js';
 const SIT_OPEN = 365 * 24 * 3600000; // sitting has no set time: `until` is far off, and ends when they stand up, do something else, or the fire goes out
 const ONLY_CAMP = 'Only in your camp'; // clearing land (0.2.9): the game greys these out with the same words
@@ -662,7 +662,21 @@ export const ACTIONS = {
     if (!cropGrown(th.crop, now)) return no('Not grown yet');
     if (cropIsStump(th.crop, now)) return no("It's a stump, growing back");
     const kind = Object.keys(src.harvest)[0], have = cropBerries(th.crop, now);
-    if (have < 1) return no('None to pick yet');
+    if (have < 1) return no(src.plant ? 'It has to grow back first' : 'None to pick yet');
+    if (src.plant) { // tall grass on a field (0.2.12): cut like the wild one, or its seeds gathered (do: 'seeds'); it grows back at a random time
+      const seeds = m.do === 'seeds' && src.seeds ? src.seeds : null, tool = !seeds && !!src.tool && onBar(p, src.tool, G), gives = seeds ? seeds.gives : src.harvest;
+      if (!this.worked(ws, me, p, seeds ? seeds.seconds : tool && src.toolSeconds ? src.toolSeconds : src.seconds)) { reply({ t: 'slow' }); reply({ t: 'placed', thing: this.placedView(th) }); reply(this.mine(p)); return; } // (guard.js)
+      if (!this.canCarry(p, gives)) { const [gk, gn] = Object.entries(gives)[0] || [kind, 1]; return no(carryNo(p, gk, gn, G) || 'Too heavy to carry'); }
+      for (const [k, n] of Object.entries(gives)) addCarry(p, k, n, G);
+      th.crop.berries = plantCut(src, now, Math.random()); // (rules.js)
+      spend(p, 'harvest', G);
+      if (tool) this.wearTool(p, src.tool, reply);
+      await this.save();
+      save();
+      this.sendPlaced(th, null);
+      reply(this.mine(p));
+      return;
+    }
     const many = src.tool && src.toolHarvest && onBar(p, src.tool, G) ? Number(src.toolHarvest[kind]) || 1 : 1;
     const n = have >= many ? many : 1;
     if (!addCarry(p, kind, n, G)) return no(carryNo(p, kind, n, G) || 'Too heavy to carry');
@@ -724,8 +738,12 @@ export const ACTIONS = {
   } },
   // cutting tall grass: it gives twine and grows back at a random time
   cut: { when: 'world', async run({ ws, me, m, p, w, reply, save }) {
-    const def = Object.hasOwn(G.plants || {}, String(m.plant)) ? G.plants[m.plant] : null, i = Math.floor(m.i);
-    if (!def || !(i >= 0 && i < (def.count || 0))) return;
+    const def0 = Object.hasOwn(G.plants || {}, String(m.plant)) ? G.plants[m.plant] : null, i = Math.floor(m.i);
+    if (!def0 || !(i >= 0 && i < (def0.count || 0))) return;
+    // gathering its seeds instead (0.2.12, tall grass): by hand, its own time, what it gives; the clump is left cut the same
+    const sd = m.do === 'seeds' && def0.seeds ? def0.seeds : null, def = sd ? { ...def0, gives: sd.gives, seconds: sd.seconds, tool: null, toolNeeded: false } : def0;
+    const reply0 = reply;
+    reply = (msg) => reply0(sd && msg && msg.t === 'cutNo' ? { ...msg, do: 'seeds' } : msg); // (so their game takes back the seeds, not twine)
     w.plants = w.plants || {};
     const ps = (w.plants[m.plant] = w.plants[m.plant] || {}), now = Date.now();
     if (!this.isPlant(m.plant, i)) { reply({ t: 'cutNo', plant: m.plant, i, readyAt: ps[i] || 0 }); return; } // no such clump (guard.js)

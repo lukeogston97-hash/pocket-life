@@ -73,6 +73,23 @@ export function cropTree(b, stump, backMs, holds, regrowMs, t) {
   const [count, from] = back && (b[1] == null || b[1] < back) ? [0, back] : b; // (picked before it was chopped: it starts again from when it grew back)
   return { stump: false, back, fruit: berriesGrown(count, from, holds, regrowMs, t) };
 }
+// A crop "like" a plant (0.2.12: tall grass on a farm field, like tallGrass in plants): cut just like the wild one (its
+// action, time, tool, what it gives and its seeds), worked out as a source that holds 1 cut, so the rest of farming
+// (picking, growing back, the admin's Grow now) works the same. id: the plant's id, def: the plant from game-data.json.
+export function plantAsSource(id, def) {
+  const span = Array.isArray(def.regrowHours) ? def.regrowHours : [def.regrowHours, def.regrowHours];
+  const a = Math.max(0, Number(span[0]) || 2), b = Math.max(0, Number(span[1]) || a);
+  const sd = def.seeds && typeof def.seeds === 'object' ? def.seeds : null;
+  return { id, plant: id, name: def.name || id, action: def.action || 'Cut', verb: def.verb || 'Cutting', seconds: Math.max(0.3, Number(def.seconds) || 6), pose: def.pose || 'pick',
+    gives: {}, harvest: { ...(def.gives || {}) }, holds: 1, regrowHours: Math.max(a, b), soonestHours: Math.min(a, b), tool: def.tool || null, toolHarvest: null,
+    toolSeconds: Number(def.toolSeconds) || 0, seeds: sd ? { action: sd.action || 'Gather seeds', verb: sd.verb || 'Gathering seeds', gives: { ...(sd.gives || {}) }, seconds: Math.max(0.3, Number(sd.seconds) || 3) } : null };
+}
+// cut (or its seeds gathered) at t: its [count, from]. It holds 1, ready again at from + regrowHours, so from is set
+// back to make that a random time between soonestHours and regrowHours from now (r: 0 to 1), like a wild clump.
+export function plantCut(src, t, r) {
+  const lo = src.soonestHours || 0, hi = src.regrowHours || lo;
+  return [0, Math.round(t - (hi - (lo + (hi - lo) * Math.max(0, Math.min(1, r)))) * 3600000)];
+}
 
 /* ---------- stumps growing back into trees ---------- */
 // chopping.regrowDays: a number of days, or [soonest, latest] (Luke, 0.1.16: 1 to 2 days). As [first, second], unsorted.
@@ -150,6 +167,24 @@ export function placeClash(list, th, kind, rules) {
     if (o.id != null && o.id === th.id) continue;
     const need = Math.max(myClear, Number((rules[o.kind] || {}).keepClear) || 0);
     if (placeGap(me, placeRect(o, rules[o.kind])) < need - 0.001) return o;
+  }
+  return null;
+}
+
+// Something with a front (a crate, the shelter: 0.2.3) is used from there, so nothing you can't walk over may go on its
+// front, and its own front can't be inside something (0.2.12, Luke: crates side by side, without locking one away).
+// The first placed thing in the way of putting `kind` at th: { o, why } (why 'front': th would be on o's front; 'own':
+// th's own front would be inside o), or null. Things walked over (farm fields) don't count either way.
+export function frontClash(list, th, kind, rules) {
+  const R = rules[kind] || {};
+  if (R.walkOver) return null;
+  const me = placeRect(th, R), mine = R.front ? frontSpotOf(th, R.front) : null;
+  const inside = (f, x, z) => { const c = Math.cos(f.rot), s = Math.sin(f.rot), dx = x - f.x, dz = z - f.z; return Math.abs(dx * c - dz * s) < f.hw - 0.01 && Math.abs(dx * s + dz * c) < f.hd - 0.01; };
+  for (const o of list) {
+    const P = rules[o.kind] || {};
+    if ((o.id != null && o.id === th.id) || P.walkOver) continue;
+    if (mine && inside(placeRect(o, P), mine[0], mine[1])) return { o, why: 'own' };
+    if (P.front) { const f = frontSpotOf(o, P.front); if (inside(me, f[0], f[1])) return { o, why: 'front' }; }
   }
   return null;
 }

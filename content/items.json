@@ -1667,6 +1667,19 @@
         "colour": "#5b3a24"
       },
       "startInWorld": 0
+    },
+    "grass-seeds": {
+      "name": "Grass seeds",
+      "about": "Gathered from tall grass. Plant them on a farm field in your camp and tall grass grows in about 6 hours.",
+      "plural": "Grass seeds",
+      "weight": 1,
+      "group": "Misc",
+      "look": {
+        "shape": "seeds",
+        "size": 0.05,
+        "colour": "#d9c785"
+      },
+      "startInWorld": 0
     }
   },
   "retired": {

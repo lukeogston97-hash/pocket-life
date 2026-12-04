@@ -2838,7 +2838,68 @@ async def flat_rows():
         expect(not W.errors, f'no errors {W.errors[:3]}')
 
 
-CHECKS = {'layout': layout, 'flat_rows': flat_rows, 'smoke': smoke, 'menu': menu, 'line': line, 'walking': walking, 'grass_and_tools': grass_and_tools, 'collapse': collapse, 'screens': screens, 'new_home': new_home, 'strolling': strolling, 'tasks_away': tasks_away, 'regions': regions, 'pond': pond, 'campfire': campfire, 'mining': mining, 'admin_tools': admin_tools, 'reset_all': reset_all, 'restore': restore, 'claims': claims, 'societies': societies, 'guards': guards, 'maintenance': maintenance, 'reconnect': reconnect, 'errors': errors, 'crowd': crowd, 'fishing': fishing, 'bagdrag': bagdrag, 'task_list': task_list, 'tool_bar': tool_bar, 'glow': glow, 'admin_login': admin_login, 'admin_people': admin_people, 'admin_mode': admin_mode, 'admin_taps': admin_taps, 'live_items_game': live_items_game, 'craft_mat': craft_mat, 'admin_items': admin_items, 'admin_follow': admin_follow, 'admin_extras': admin_extras, 'admin_phone': admin_phone, 'loading': loading, 'sideways': sideways, 'menu_rest': menu_rest, 'tips': tips, 'placed_kinds': placed_kinds, 'parts_look': parts_look, 'ore_vein': ore_vein, 'stress': stress, 'placing_grid': placing_grid, 'farming': farming, 'leaving': leaving, 'squares': squares, 'storage': storage, 'shelter': shelter, 'wild': wild, 'server_tests': server_tests}
+async def grass_field():
+    """Grass seeds and crates side by side (0.2.12): Gather seeds on wild tall grass, grass seeds planted on a farm field
+    growing into tall grass (sped up here), its tap menu (Cut grass, Gather seeds), cutting it to stubble with no seed
+    heads, and crates going right next to the shelter but never on a crate's front or facing into something."""
+    kit = {'campfire': 1, 'stick': 6, 'grass-seeds': 2, 'small-crate': 1, 'basic-shelter': 1, 'stone-hoe': 1}  # (over the 60 weight till the shelter and crate are down)
+    send = "(m) => window.__sock.send(JSON.stringify(m))"
+    crops = json.load(open(os.path.join(HERE, '..', '..', 'server', 'game.json')))['crops']
+    crops['tall-grass']['growHours'] = 0.004  # (about 15 seconds, so it can be watched growing)
+    fast = {k: dict(v) for k, v in GAME_DATA['crops'].items()}; fast['tall-grass']['growHours'] = 0.004
+    async with world({'crops': crops}, KIT=json.dumps(kit)) as W:
+        a = await W.page('grassA', data={'crops': fast}); await join(a)
+        menu = await a.evaluate("(() => { const P = __pl.plants.tallGrass, c = P.clumps[0]; return __pl.menuActions({ kind: 'plant', plant: 'tallGrass', i: c.i, x: c.x, z: c.z, name: '' }).map((x) => [x.label, x.note || '', !!x.disabled]); })()")
+        expect(menu[1] == ['Gather seeds', '3 s', False], f'wild tall grass: Gather seeds under Cut grass ({menu})')
+        await a.evaluate("__pl.queueTask({ type: 'walk', x: 28, z: 6 })"); await idle(a, 50); await a.wait_for_timeout(1500)
+        spot = await a.evaluate("(() => { const p = __pl.player.position; for (let k = 0; k < 16; k++) { const ang = k / 16 * Math.PI * 2, x = p.x + Math.cos(ang) * 1.8, z = p.z + Math.sin(ang) * 1.8; if (!__pl.cantPlaceAt(x, z, 'campfire')) return [x, z]; } return null; })()")
+        await a.evaluate(f"({send})({{ t: 'place', kind: 'campfire', x: {spot[0]:.2f}, z: {spot[1]:.2f}, rot: 0 }})"); await a.wait_for_timeout(800)
+        fid = await a.evaluate("[...__pl.placed.keys()][0]")
+        for m in [f"{{ t: 'build', id: {fid} }}", f"{{ t: 'fire', id: {fid}, do: 'add', n: 5, fuel: 'stick' }}", f"{{ t: 'fire', id: {fid}, do: 'light' }}"]:
+            await a.evaluate(f"({send})({m})"); await a.wait_for_timeout(700)
+        await idle(a, 40)
+        f = await a.evaluate(f"(() => {{ const t = __pl.placed.get({fid}); return [t.x, t.z]; }})()")
+        # crates: right next to the shelter is fine now; never on a crate's front, or facing into something
+        await a.evaluate("__pl.startPlacing('basic-shelter')")
+        sh = await a.evaluate(f"""(() => {{ for (let r = 4; r < 9; r++) for (let k = 0; k < 24; k++) {{ const x = Math.round({f[0]} + Math.cos(k / 24 * 6.28) * r), z = Math.round({f[1]} + Math.sin(k / 24 * 6.28) * r);
+          __pl.placing.rot = 0; __pl.movePlacing(x, z); if (!__pl.placing.ok) continue;
+          const free = (dx, dz) => !__pl.cantPlaceAt(x + dx, z + dz, 'small-crate', 0) || __pl.cantPlaceAt(x + dx, z + dz, 'small-crate', 0) === 'Not enough room here';
+          if (free(1.5, 0.5) && free(2.5, 0.5) && free(1.5, 1.5) && free(1.5, -0.5)) return [x, z]; }} return null; }})()""")
+        expect(sh is not None, f'a spot for the shelter with room beside it ({sh})')
+        await a.evaluate('__pl.finishPlacing()'); await idle(a, 90); await a.wait_for_timeout(1500)
+        S = await a.evaluate("(() => { const t = [...__pl.placed.values()].find((t) => t.kind === 'basic-shelter'); return t && [t.x, t.z, t.built]; })()")
+        expect(S and S[2], f'the shelter is built ({S})')
+        beside = await a.evaluate(f"__pl.cantPlaceAt({S[0]} + 1.5, {S[1]} + 0.5, 'small-crate', 0)")
+        expect(beside is None, f'a crate goes right next to the shelter ({beside})')
+        await a.evaluate(f"__pl.queueTask({{ type: 'place', item: 'small-crate', kind: 'small-crate', x: {S[0]} + 1.5, z: {S[1]} + 0.5, rot: 0 }})"); await idle(a, 60); await a.wait_for_timeout(1500)
+        C = await a.evaluate("(() => { const t = [...__pl.placed.values()].find((t) => t.kind === 'small-crate'); return t && [t.x, t.z, t.built]; })()")
+        expect(C and C[2], f'and is put down and built there ({C})')
+        nxt = await a.evaluate(f"[__pl.cantPlaceAt({C[0]} + 1, {C[1]}, 'small-crate', 0), __pl.cantPlaceAt({C[0]}, {C[1]} + 1, 'small-crate', 0), __pl.cantPlaceAt({C[0]} + 1, {C[1]}, 'small-crate', -Math.PI / 2)]")
+        expect(nxt == [None, 'Leave room in front of the small wooden crate', 'Turn it so its front is clear'], f'beside it: fine; on its front: no; facing into it: no ({nxt})')
+        # a field (the server makes it here: digging is the farming check's), then grass seeds planted the way a player does
+        fld = await a.evaluate(f"""(() => {{ for (let r = 3; r < 8; r++) for (let k = 0; k < 24; k++) {{ const x = Math.round({f[0]} + Math.cos(k / 24 * 6.28) * r - 0.5) + 0.5, z = Math.round({f[1]} + Math.sin(k / 24 * 6.28) * r - 0.5) + 0.5;
+          if (!__pl.cantPlaceAt(x, z, 'field')) return [x, z]; }} return null; }})()""")
+        await a.evaluate(f"__pl.queueTask({{ type: 'walk', x: {fld[0]} + 1.2, z: {fld[1]} }})"); await idle(a, 50); await a.wait_for_timeout(800)
+        await a.evaluate(f"({send})({{ t: 'dig', kind: 'field', x: {fld[0]}, z: {fld[1]}, rot: 0 }})"); await a.wait_for_timeout(900)
+        gid = await a.evaluate("([...__pl.placed.values()].find((t) => t.kind === 'field') || {}).id")
+        expect(gid is not None, f'a farm field in the camp ({fld})')
+        await a.evaluate(f"__pl.queueTask({{ type: 'plant', id: {gid}, seed: 'grass-seeds' }})"); await idle(a, 40); await a.wait_for_timeout(1200)
+        G = f"__pl.placed.get({gid})"
+        expect(await a.evaluate(f"{G}.crop && {G}.crop.kind === 'tall-grass' && __pl.you.carry['grass-seeds'] === 1"), 'grass seeds planted: tall grass growing')
+        young = await a.evaluate(f"__pl.fieldState({G})")
+        await a.wait_for_timeout(16000)
+        acts = await a.evaluate(f"__pl.menuActions({{ kind: 'placed', th: {G}, name: '' }}).map((x) => [x.label, x.note || '', !!x.disabled])")
+        expect(acts[0][0] == 'Cut grass' and not acts[0][2] and acts[1] == ['Gather seeds', '3 s', False] and __import__('re').match(r'5 s · faster with a ', acts[0][1]), f'grown ({young} before): Cut grass and Gather seeds ({acts})')
+        look = await a.evaluate(f"(() => {{ const c = {G}.view.userData.parts.cropParts; return [!!c.grass, c.grass.scale.y, c.heads.visible, c.bush.visible, c.sprout.visible]; }})()")
+        expect(look == [True, 1, True, False, False], f'drawn as tall grass with seed heads, no bush ({look})')
+        await shot(a, 'grass_field_grown')
+        await a.evaluate(f"__pl.queueTask({{ type: 'harvest', id: {gid} }})"); await idle(a, 40); await a.wait_for_timeout(1500)
+        cut = await a.evaluate(f"(() => {{ const c = {G}.view.userData.parts.cropParts; return [__pl.you.carry.twine || 0, c.grass.scale.y, c.heads.visible, __pl.fieldState({G})]; }})()")
+        expect(cut[0] == 1 and cut[1] < 0.3 and not cut[2] and cut[3].startswith('Tall grass · grows back in'), f'Cut grass: +1 twine, stubble with no seed heads ({cut})')
+        expect(not W.errors, f'no errors ({W.errors[:3]})')
+
+
+CHECKS = {'layout': layout, 'flat_rows': flat_rows, 'smoke': smoke, 'menu': menu, 'line': line, 'walking': walking, 'grass_and_tools': grass_and_tools, 'collapse': collapse, 'screens': screens, 'new_home': new_home, 'strolling': strolling, 'tasks_away': tasks_away, 'regions': regions, 'pond': pond, 'campfire': campfire, 'mining': mining, 'admin_tools': admin_tools, 'reset_all': reset_all, 'restore': restore, 'claims': claims, 'societies': societies, 'guards': guards, 'maintenance': maintenance, 'reconnect': reconnect, 'errors': errors, 'crowd': crowd, 'fishing': fishing, 'bagdrag': bagdrag, 'task_list': task_list, 'tool_bar': tool_bar, 'glow': glow, 'admin_login': admin_login, 'admin_people': admin_people, 'admin_mode': admin_mode, 'admin_taps': admin_taps, 'live_items_game': live_items_game, 'craft_mat': craft_mat, 'admin_items': admin_items, 'admin_follow': admin_follow, 'admin_extras': admin_extras, 'admin_phone': admin_phone, 'loading': loading, 'sideways': sideways, 'menu_rest': menu_rest, 'tips': tips, 'placed_kinds': placed_kinds, 'parts_look': parts_look, 'ore_vein': ore_vein, 'stress': stress, 'placing_grid': placing_grid, 'farming': farming, 'leaving': leaving, 'squares': squares, 'storage': storage, 'shelter': shelter, 'wild': wild, 'grass_field': grass_field, 'server_tests': server_tests}
 
 # shortcuts: `run.py quick` for small changes
 GROUPS = {'quick': ['layout', 'smoke']}
