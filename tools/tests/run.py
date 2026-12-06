@@ -1,24 +1,47 @@
-"""Run the checks: python3 tools/tests/run.py [-j N] [names...]
+"""Run the checks: python3 tools/tests/run.py [-j N] [--shard K/N] [names...]
 No names runs them all (screens only when asked); `quick` is layout + smoke. UPDATE_LAYOUT=1 saves a new layout baseline.
 
 -j N runs N checks side by side, each in a process of its own with its own ports and build folder (default 2: this
 computer has 2 cores; -j 1 runs them one after another in this process, as before). The longest ones (by the last
 run's times, kept in build/times.json) start first. Jobs and walking run CHECK_SPEED times quicker (lib.py, default 4).
 Only one run.py at a time: the workers' ports are fixed.
+--shard K/N runs the Kth of N shares, split by the last run's times so they take about as long (the cloud runs: .github/
+workflows/checks.yml, read with ci.py). In GitHub's cloud a failure is also printed as a note GitHub shows on the commit.
 
 First time: cd tools/tests && npm install   (also needs Python Playwright and Chrome)."""
 import asyncio, json, os, subprocess, sys, threading, time, traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 args = sys.argv[1:]
-jobs = 2
-if args and args[0].startswith('-j'):
-    jobs = int(args[0][2:] or args[1]); args = args[1 if args[0][2:] else 2:]
+jobs, shard, listing = 2, None, False
+while args and args[0].startswith('-'):
+    if args[0].startswith('-j'):
+        jobs = int(args[0][2:] or args[1]); args = args[1 if args[0][2:] else 2:]
+    elif args[0] == '--shard':
+        shard = [int(x) for x in args[1].split('/')]; args = args[2:]
+    elif args[0] == '--list':  # (only say which checks it would run)
+        listing = True; args = args[1:]
+    else: break
 if os.environ.get('CHECK_ONE'): jobs = 1  # (a worker: run what it's given here)
 
 from checks import CHECKS, GROUPS  # noqa: E402
 
 names = [n for a in (args or [k for k in CHECKS if k != 'screens']) for n in GROUPS.get(a, [a])]
+TIMES = os.path.join(HERE, 'build', 'times.json')
+SAVED = os.path.join(HERE, 'times.json')  # (the times kept in the repo, for splitting into shares where there's no last run)
+def load_times():
+    for f in (TIMES, SAVED):
+        try: return json.load(open(f))
+        except Exception: pass
+    return {}
+if shard:  # the longest first, each to the share with the least so far
+    k, n_shares = shard; times0 = load_times(); load = [0] * n_shares; mine = []
+    for n in sorted(names, key=lambda n: -times0.get(n, 60)):
+        i = load.index(min(load)); load[i] += times0.get(n, 60)
+        if i == k - 1: mine.append(n)
+    names = [n for n in names if n in mine]
+if listing:
+    print(len(names), 'checks,', round(sum(load_times().get(n, 60) for n in names) / 60, 1), 'min by the last times:', ' '.join(names)); sys.exit(0)
 failed = []
 T0 = time.time()
 
@@ -33,9 +56,7 @@ if jobs <= 1 or len(names) <= 1:
             if not isinstance(e, AssertionError): traceback.print_exc()
         print(f'  ({time.time() - t:.0f} s)')
 else:
-    TIMES = os.path.join(HERE, 'build', 'times.json')
-    try: times = json.load(open(TIMES))
-    except Exception: times = {}
+    times = load_times()
     todo = sorted(names, key=lambda n: -times.get(n, 60))  # longest first, so the last ones to finish are short
     lock = threading.Lock()
 
@@ -51,7 +72,11 @@ else:
             out = '\n'.join(l for l in (r.stdout + r.stderr).rstrip().splitlines() if l not in ('All passed', f'Failed: {n}'))
             with lock:
                 times[n] = round(time.time() - t)
-                if r.returncode: failed.append(n)
+                if r.returncode:
+                    failed.append(n)
+                    if os.environ.get('GITHUB_ACTIONS'):  # a note on the commit, which ci.py reads
+                        why = next((l.strip()[5:].strip() for l in out.splitlines() if l.startswith('  FAIL')), out.strip().splitlines()[-1] if out.strip() else 'failed')
+                        print(f'::error title=Check {n} failed::{why[:300]}')
                 print(out, flush=True)
 
     threads = [threading.Thread(target=worker, args=(k,)) for k in range(jobs)]

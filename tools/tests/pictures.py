@@ -26,7 +26,7 @@ async def capture():
     """The two raw pictures: the menu's view (twice the size, for smooth edges) and the person with a see-through background."""
     async with world() as W:
         # the main menu as it is, without its buttons and name tags, the name a good deal bigger
-        pg = await W.page('pictureshare', 1200, 630, touch=False, fonts=True, sharp=2, still=True)
+        pg = await W.page('pictureshare', 1200, 630, touch=False, fonts=True, sharp=2, still=True, gfx=None)
         await pg.add_style_tag(content=".menu-card, #labels { display: none !important; } .main-menu { padding-top: 46px !important; }"
                                        ".menu-title { font-size: 96px !important; letter-spacing: -1.5px !important; text-shadow: 0 4px 30px rgba(10, 14, 12, 0.55), 0 2px 6px rgba(10, 14, 12, 0.45) !important; }"
                                        ".menu-tag { font-size: 31px !important; margin-top: 16px !important; text-shadow: 0 2px 16px rgba(10, 14, 12, 0.6), 0 1px 3px rgba(10, 14, 12, 0.5) !important; }")
@@ -35,7 +35,7 @@ async def capture():
         await pg.context.close()
         # The person on the Make your person stage, filling the screen. Drawn twice, on black and on white: the difference
         # between the two says exactly how see-through each dot is, so the background comes out cleanly, edges and all.
-        pg = await W.page('pictureicon', 1400, 1400, touch=False, sharp=2, still=True)
+        pg = await W.page('pictureicon', 1400, 1400, touch=False, sharp=2, still=True, gfx=None)
         await pg.click('#playBtn'); await pg.wait_for_timeout(1500)
         await pg.add_style_tag(content=".creator-head { position: absolute !important; top: -600px !important; } .sheet { position: fixed !important; top: 100vh !important; left: 0 !important; } .drag-hint { display: none !important; }")
         on = {}

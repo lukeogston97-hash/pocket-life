@@ -255,7 +255,7 @@ async def screens():
     """Screenshots of every screen on a phone and a computer, for a look (in tools/tests/shots): the game as a player, then admin mode."""
     async with world(TESTKIT=1) as W:
         for tag, w, h in [('phone', 390, 844), ('pc', 1280, 800)]:
-            pg = await W.page(f'screens{tag}', w, h)
+            pg = await W.page(f'screens{tag}', w, h, gfx=None)  # (the real look)
             await shot(pg, f'{tag}_01_menu')
             await join(pg); await shot(pg, f'{tag}_02_world')
             await pg.click('#needs'); await shot(pg, f'{tag}_03_needs'); await pg.click('#needs')
@@ -266,7 +266,7 @@ async def screens():
             await pg.click('#menuBtn'); await shot(pg, f'{tag}_07_pause'); await pg.click('#pauseSettingsBtn'); await shot(pg, f'{tag}_07b_settings')
             await pg.click('#rulesBtn'); await pg.wait_for_function("document.querySelectorAll('#rulesBody h2').length >= 5", timeout=15000); await shot(pg, f'{tag}_07c_rules'); await pg.click('#rulesClose')
             # admin mode, on a second screen of the same size, while the first is still playing (so there is someone to look at)
-            ad = await W.page(f'screensadmin{tag}', w, h)
+            ad = await W.page(f'screensadmin{tag}', w, h, gfx=None)
             await ad.evaluate('__pl.openAdminLogin()'); await ad.wait_for_function("!document.getElementById('adminLogin').hidden", timeout=5000)
             await ad.fill('#adminLoginCode', 'secret123456'); await shot(ad, f'{tag}_08_admin_password')
             await ad.click('#adminLoginGo'); await ad.wait_for_function('!__pl.adminMode.asking', timeout=8000); await frames(ad, 2)

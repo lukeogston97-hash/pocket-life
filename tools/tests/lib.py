@@ -70,13 +70,15 @@ class World:
         self.errors = []
         self.named = 0  # pages opened so far: each gets its own ready-made name
 
-    async def page(self, pid, w=390, h=844, data=None, tz='Australia/Darwin', path='test/', slow=0, three=True, ready=True, touch=None, fonts=False, sharp=1, still=False, tips=False):
+    async def page(self, pid, w=390, h=844, data=None, tz='Australia/Darwin', path='test/', slow=0, three=True, ready=True, touch=None, fonts=False, sharp=1, still=False, tips=False, gfx='low'):
         """Open the game as a phone (pid is its random id). data: changes merged into game-data.json.
         tips: the first-steps tips show as they do for someone new (by default this phone has seen them all, so no pill gets in a check's way).
         For the loading screen: slow holds the game's code back that many ms, three=False means three.js never arrives,
         and ready=False returns straight away instead of waiting for the world to be drawn. touch: a touch screen (by default, any narrow one).
         For pictures (pictures.py): fonts=True draws the words in the game's real font, sharp is the screen's pixel ratio, and
-        still=True asks for less motion (the menu's camera and the person on the stage hold still)."""
+        still=True asks for less motion (the menu's camera and the person on the stage hold still).
+        gfx: the graphics setting (Low by default: no shadows and less detail, much less work for this computer's software
+        3D; None leaves the game's own choice, for checks and pictures that judge the look)."""
         ctx = await self.browser.new_context(viewport={'width': w, 'height': h}, timezone_id=tz, has_touch=w < 600 if touch is None else touch,
                                              device_scale_factor=sharp, reduced_motion='reduce' if still else 'no-preference')
         pg = await ctx.new_page()
@@ -118,6 +120,7 @@ class World:
         await pg.route('**/game-data.json', game_data)
         # keep the phone's id, and remember the socket and what's sent so checks can look
         if not tips: await pg.add_init_script("localStorage.setItem('pocket-life:tips', %s);" % json.dumps(json.dumps(TIPS)))
+        if gfx: await pg.add_init_script("if (!localStorage.getItem('pocket-life:graphics')) localStorage.setItem('pocket-life:graphics', %s);" % json.dumps(gfx))
         await pg.add_init_script("localStorage.setItem('pocket-life:pid', %s); window.__sent = []; const S = WebSocket.prototype.send;"
                                  "WebSocket.prototype.send = function (d) { window.__sock = this; try { window.__sent.push(JSON.parse(d)); } catch (e) {} return S.call(this, d); };" % json.dumps(pid))
         await pg.goto(f'http://127.0.0.1:{HTTP_PORT}/{path}?debug')

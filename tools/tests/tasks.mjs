@@ -8,6 +8,9 @@ import { readFileSync } from 'node:fs';
 import { World } from './build/server.mjs';
 
 const DATA = JSON.parse(readFileSync(new URL('../../test/game-data.json', import.meta.url), 'utf8'));
+// The clock moves on to the next midday in Darwin, so the checks give the same answer whenever they're run (at night
+// someone away goes to bed once their list is done, instead of sitting by the fire as B expects). Only forwards.
+{ const real = Date.now.bind(Date), d = new Date(real()); d.setUTCHours(2, 30, 0, 0); if (d.getTime() < real()) d.setUTCDate(d.getUTCDate() + 1); const shift = d.getTime() - real(); Date.now = () => real() + shift; }
 const MINUTE = 60000, HOUR = 3600000;
 const results = [];
 const expect = (ok, what, detail = '') => { results.push(!!ok); console.log(`${ok ? '  ok  ' : '  FAIL'} ${what}${detail !== '' ? ` (${detail})` : ''}`); };
