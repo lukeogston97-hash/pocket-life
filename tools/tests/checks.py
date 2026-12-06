@@ -2151,7 +2151,7 @@ async def placing_grid():
         expect(fa[1] < 0.06, f'the ground under it is level (off by {fa[1]:.3f} m at most)')
         expect(abs(fa[0] - fb[0]) < 1e-4 and fb[1] < 0.06, f'and the same on the other phone ({fa[0]:.3f}, {fb[0]:.3f})')
         why = await a.evaluate(f"[__pl.cantPlaceAt({spot[0]} + 2, {spot[1]}, 'campfire'), __pl.cantPlaceAt({spot[0]} + 3, {spot[1]}, 'campfire')]")
-        expect(why[0] == 'Too close to another one' and why[1] is None, f'a second campfire keeps room for the seats: 2 m away no, 3 m away yes ({why})')
+        expect(why[0] == 'Too close to the campfire' and why[1] is None, f'a second campfire keeps room for the seats: 2 m away no, 3 m away yes ({why})')  # (0.2.12: it names what's in the way)
         floats = await a.evaluate("""(() => { let worst = -1; const t = [...__pl.placed.values()][0];
           for (const tr of __pl.trees) if (Math.hypot(tr.x - t.x, tr.z - t.z) < 8) for (let k = 0; k <= 16; k++) { const g = k / 8 * 6.283, d = k === 16 ? 0 : k < 8 ? 0.35 : 0.19, px = tr.x + Math.cos(g) * d, pz = tr.z + Math.sin(g) * d;
             worst = Math.max(worst, (tr.lift || 0) - (__pl.groundY(px, pz) - __pl.groundY(px, pz, __pl.landAsMade))); }
