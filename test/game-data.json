@@ -1,7 +1,7 @@
 {
   "_generated": "Made from content/*.json by python3 tools/worlds.py test-build. Edit those files, not this one.",
   "version": "0.2.20",
-  "build": 1,
+  "build": 2,
   "era": 1,
   "server": "wss://pocket-life.misty-glade-6e8e.workers.dev/world",
   "settings": {
@@ -2640,6 +2640,9 @@
     {
       "version": "0.2.20",
       "date": "2026-12-06",
+      "improved": [
+        "New tagline: a 24/7 social experiment in your pocket"
+      ],
       "fixed": [
         "The Recipes list shows three whole rows, not two and a bit"
       ]
