@@ -1,6 +1,6 @@
 {
   "_generated": "Made from content/*.json by python3 tools/worlds.py test-build. Edit those files, not this one.",
-  "version": "0.2.17",
+  "version": "0.2.18",
   "build": 1,
   "era": 1,
   "server": "wss://pocket-life.misty-glade-6e8e.workers.dev/world",
@@ -145,7 +145,7 @@
       }
     },
     "stump": {
-      "seconds": 10,
+      "seconds": 15,
       "gives": {
         "log": 1
       }
@@ -158,7 +158,7 @@
   "mining": {
     "tool": "stone-pickaxe",
     "rock": {
-      "seconds": 10,
+      "seconds": 6,
       "gives": {
         "stone": 3
       }
@@ -2637,6 +2637,13 @@
     }
   },
   "devlog": [
+    {
+      "version": "0.2.18",
+      "date": "2026-12-06",
+      "improved": [
+        "Bigger jobs take longer: a rock takes 6 s to mine, a boulder 10 s, a stump 15 s to clear"
+      ]
+    },
     {
       "version": "0.2.17",
       "date": "2026-12-06",

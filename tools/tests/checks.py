@@ -2502,7 +2502,7 @@ async def wild():
         await shot(a, 'wild_planted_tree')
         await a.evaluate(f"__pl.queueTask({{ type: 'treeCrop', id: {FIELD}.id, do: 'chop' }})"); await idle(a, 90); await a.wait_for_timeout(1500)
         got = await a.evaluate(f"(() => {{ const t = {FIELD}, c = t.view.userData.parts.cropParts; return [c.stump.visible, c.tree.visible, __pl.fieldState(t), __pl.fieldActions(t).map((x) => [x.label, x.note || '', !!x.disabled])]; }})()")
-        expect(got[0] and not got[1] and got[2].startswith('Apple tree stump · grows back in') and got[3][0] == ['Clear stump', '10 s', False] and got[3][1][0] == 'Chop tree' and got[3][1][1].startswith('Ready in ') and got[3][1][2], f'chopped: its stump, which can be cleared in the camp, and Chop tree greyed with when ({got})')
+        expect(got[0] and not got[1] and got[2].startswith('Apple tree stump · grows back in') and got[3][0] == ['Clear stump', '15 s', False] and got[3][1][0] == 'Chop tree' and got[3][1][1].startswith('Ready in ') and got[3][1][2], f'chopped: its stump, which can be cleared in the camp, and Chop tree greyed with when ({got})')
         await a.evaluate(f"__pl.queueTask({{ type: 'treeCrop', id: {FIELD}.id, do: 'dig' }})"); await idle(a, 90); await a.wait_for_timeout(1500)
         got = await a.evaluate(f"(() => {{ const t = {FIELD}; return [!t.crop, !__pl.solidAt(t.x, t.z), __pl.fieldState(t)]; }})()")
         expect(got[0] and got[1] and got[2] == 'Farm field · dug and ready for seeds', f'its stump cleared: the field is empty again and walked over ({got})')

@@ -109,7 +109,7 @@
       }
     },
     "stump": {
-      "seconds": 10,
+      "seconds": 15,
       "gives": {
         "log": 1
       }
@@ -122,7 +122,7 @@
   "mining": {
     "tool": "stone-pickaxe",
     "rock": {
-      "seconds": 10,
+      "seconds": 6,
       "gives": {
         "stone": 3
       }

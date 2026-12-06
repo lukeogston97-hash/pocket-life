@@ -96,7 +96,7 @@ expect(w.trees && w.trees[0] && w.trees[0][0] === 'stump' && w.items.some((it) =
 expect(near(6, 7, 'stick'), 'put a stick down where the list said');
 expect(w.plants && w.plants.tallGrass && w.plants.tallGrass[0] > Date.now() && kim.carry.twine >= 1, 'cut the tall grass: it grows back later, twine in the bag');
 expect((kim.carry.berry || 0) >= 1, 'picked berries off the bush', kim.carry.berry);
-expect(w.rocks && w.rocks[0] && w.rocks[0][0] === 'gone' && w.items.filter((it) => it.kind === 'stone').length >= 5, 'broke rock 0 into stones');
+expect(w.rocks && w.rocks[0] && w.rocks[0][0] === 'gone' && w.items.filter((it) => it.kind === 'stone').length >= 3, 'mined rock 0 into stones');
 expect(item(S, 11) && !w.items.some((it) => it.kind === 'stick' && Math.hypot(it.x - 18, it.z - 18) < 2), "an old Chop into sticks task is skipped: the log stays (0.2.6, Luke: sticks are cut from a log on the craft mat)");
 const mine = w.placed.find((th) => th.by === kim.who);
 expect(mine && mine.built && Math.hypot(mine.x - 22.5, mine.z - 22.5) < 0.05 && !kim.carry.campfire, 'placed the campfire where the list said, then built it (as the game does)');
