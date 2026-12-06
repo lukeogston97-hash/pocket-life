@@ -15,6 +15,10 @@ for f in sorted(on_disk - set(order)): problems.append(f'test/game/{f}.js is not
 for i, p in enumerate(order):
     for dep in re.findall(r"^\s*(?:import|\}) .*?from '\./([a-z-]+)\.js';", open(os.path.join(GAME, f'{p}.js'), encoding='utf-8').read(), re.M):
         if dep not in order[:i]: problems.append(f'game/{p}.js imports from game/{dep}.js, which loads after it: use game.name for that instead (game/links.js)')
+# every id on the page is used once: two elements sharing one means the code only ever finds the first (0.2.13: the new
+# back-to-your-person button took Welcome back's backBtn, so Carry on did nothing)
+ids = re.findall(r'\sid="([^"]+)"', open(os.path.join(ROOT, 'test', 'index.html'), encoding='utf-8').read())
+for d in sorted({i for i in ids if ids.count(i) > 1}): problems.append(f'test/index.html has more than one element with id="{d}"')
 if problems: sys.exit('\n'.join(problems))
 # ESLint only looks inside this folder, so the game's and the server's code are copied in
 for name, src in (('lint-game', GAME), ('lint-server', os.path.join(ROOT, 'server', 'src'))):

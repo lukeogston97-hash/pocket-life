@@ -547,7 +547,7 @@ document.addEventListener('keydown', (e) => {
   if (!e.repeat) backToYou();
 });
 document.addEventListener('keyup', (e) => { if (spaceFor(e)) e.preventDefault(); });
-$('backBtn').addEventListener('click', () => backToYou());
+$('viewBackBtn').addEventListener('click', () => backToYou());
 export function backToYou() {
   if (!player || ui.mode !== 'world') return;
   closeMenu(); // (a tap menu stays with its thing, which is about to slide away)

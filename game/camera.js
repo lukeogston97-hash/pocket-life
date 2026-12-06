@@ -32,7 +32,7 @@ export function placeCamera() {
 // The view follows your person unless you've moved it off them (camFree: W A S D, or dragging something to the edge). It
 // stays where you put it until you bring it back (Luke, 6 Dec 2026: it used to glide back every time your person set off
 // on a task): Space on a computer, or the button that shows while the view is off them (backToYou in input.js).
-const backBtn = document.getElementById('backBtn');
+const backBtn = document.getElementById('viewBackBtn'); // (its own id: it shared backBtn with Welcome back's Carry on in 0.2.13, which then did nothing)
 export function followPlayer(dt) {
   if (backBtn.hidden === game.camFree) backBtn.hidden = !game.camFree; // (the button shows while the view is off your person)
   const k = Math.min(1, dt * 4);

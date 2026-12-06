@@ -2949,7 +2949,7 @@ async def camera_back():
     task). A round button under Menu shows while it's off your person and brings it back, and so does Space on a computer.
     While it's off them, Q and E turn round the middle of the view."""
     gap = "(() => { const t = __pl.controls.target, p = __pl.player.position; return Math.hypot(t.x - p.x, t.z - p.z); })()"
-    btn = "!document.getElementById('backBtn').hidden"
+    btn = "!document.getElementById('viewBackBtn').hidden"
     async with world() as W:
         for tag, w, h in [('pc', 1280, 800), ('phone', 390, 844)]:
             a = await W.page(f'camback{tag}', w, h); await join(a)
@@ -2970,10 +2970,14 @@ async def camera_back():
                 expect(swing > 1 and stay < 0.3, f'pc: Q turns round the middle of the view ({swing:.1f} m swing, the middle moved {stay:.2f} m)')
                 await a.keyboard.press('Space')
             else:
-                await a.tap('#backBtn')
+                await a.tap('#viewBackBtn')
             await frames(a, 30)  # (each frame closes about a fifth of the gap)
             back = await a.evaluate(gap)
             expect(back < 1 and not await a.evaluate(btn), f"{tag}: {'Space' if tag == 'pc' else 'the back button'} brings the view back to your person ({back:.2f} m) and the button goes")
+            if tag == 'phone':  # Welcome back's Carry on closes it (0.2.14: in 0.2.13 the back button took its id, so it did nothing)
+                await a.evaluate("__pl.showWelcomeBack({ ms: 5 * 3600000, ate: 1, slept: true })")
+                await a.tap('#back .action-btn'); await frames(a, 3)
+                expect(not await shown(a, '#back'), 'phone: Carry on closes Welcome back')
             if tag == 'pc':  # Space while typing is just a space
                 await a.click('#sayBtn'); await a.focus('#sayInput'); await a.keyboard.down('KeyW')  # (W types in the say box, so the view doesn't move)
                 await a.keyboard.up('KeyW'); await a.keyboard.type('hi there')
