@@ -1,6 +1,6 @@
 {
   "_generated": "Made from content/*.json by python3 tools/worlds.py test-build. Edit those files, not this one.",
-  "version": "0.2.18",
+  "version": "0.2.19",
   "build": 1,
   "era": 1,
   "server": "wss://pocket-life.misty-glade-6e8e.workers.dev/world",
@@ -2637,6 +2637,13 @@
     }
   },
   "devlog": [
+    {
+      "version": "0.2.19",
+      "date": "2026-12-06",
+      "fixed": [
+        "Sitting by the fire, your person no longer sinks into the ground"
+      ]
+    },
     {
       "version": "0.2.18",
       "date": "2026-12-06",

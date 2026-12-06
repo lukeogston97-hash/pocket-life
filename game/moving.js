@@ -7,7 +7,7 @@ import { berryBushes, oldStumps, rocks, roomAt, spotKey, spots, trees, WALK_THRO
 import { growsIn, plantReady, PLANTS, plants, setPlant } from './plants.js';
 import { appleReadyIn, applesOn, berriesOn, CHOP, drawBerries, isApple, MINE, pickApple, pickBerry, readyIn, ripe } from './world-build.js';
 import { $, buildItem, countLabel, harvests, ITEMS, SOURCES, STAT, STATS, withA } from './items.js';
-import { disposeMaterials, setArm } from './people.js';
+import { disposeMaterials, LEG_LEN, setArm } from './people.js';
 import { getItem, itemViews, removeWorldItem, seeThrough } from './world-items.js';
 import {
   addLabel, addToCarry, barRoom, carried, carryNo, drawCarry, drawHeld, FULL, hasTool, headTop, player, removeLabel,
@@ -29,7 +29,6 @@ let action = null; // what your person is doing right now: bending to pick up or
 // legs: s swings them for walking. drop (in the person's own size) is how far the hips come down for a bend or a
 // kneel: the legs step apart to make up for it, so the feet stay on the ground (before 0.1.17 they sank into it).
 // The feet stay flat whatever the legs do.
-const LEG_LEN = 0.8; // hip to ankle
 export function setLegs(P, s, drop = 0) {
   const lunge = drop > 0 ? Math.acos(Math.max(0.3, 1 - drop / LEG_LEN)) : 0;
   P.legL.rotation.x = s * 0.55 - lunge; P.legR.rotation.x = -s * 0.55 + lunge;

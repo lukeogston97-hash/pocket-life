@@ -19,7 +19,7 @@ import { addSpot, BUSH_COLOURS, crownGeoB, interactive, removeSpotNear, roomAt, 
 import { drawPlant, plants, PLANTS } from './plants.js';
 import { bushHolds, crownSurface, DETAILS, growEvery, liftNear } from './world-build.js';
 import { $, buildItem, campfireModel, countLabel, harvests, ITEMS, RECIPES, shadowsOn, SOURCES, withA } from './items.js';
-import { disposeMaterials, HIP_Y, setArm } from './people.js';
+import { disposeMaterials, HIP_Y, LEG_LEN, setArm, WAIST_Y } from './people.js';
 import { HIT_BOX, HIT_MAT, itemViews } from './world-items.js';
 import {
   addToCarry, carryNo, drawCarry, drawHeld, hasTool, headTop, player, showGain, showInspect, showTag, takeFromCarry,
@@ -213,18 +213,44 @@ function freeSeat(th) {
   }
   return best;
 }
-// sitting on the ground, legs out in front, hands on the knees (anyone: you or someone else)
+// sitting on the ground, legs out in front, hands on the knees (anyone: you or someone else). Nothing goes into the ground
+// (Luke, 6 Dec 2026, 0.2.19: "clipping issues", a person sitting by the fire looked sunk in it): the hips sit just above
+// it, each leg rests on the ground out in front (lifted where it rises, angled down where it falls), and the tunic is
+// shortened to reach the ground instead of going into it. Before, the hips were a set 10 cm up and the legs angled down,
+// so a foot went about 15 cm under, and the tunic hung its full length: 8 cm under, a long one nearly 30.
+const SIT_GAP = 0.015; // (a little room under the legs and the hem, so they never touch through the ground's own bumps)
 export function sitPose(m, P, ground) {
+  const s = m.scale.y, fx = Math.sin(m.rotation.y), fz = Math.cos(m.rotation.y), sx = Math.cos(m.rotation.y), sz = -Math.sin(m.rotation.y);
+  const len = LEG_LEN * s, hipUp = ((P.legL.userData.r || [0.08])[0] * s) + SIT_GAP; // the hips: the thighs' thickness above the ground
   m.rotation.x = 0;
-  P.legL.rotation.x = -1.38; P.legR.rotation.x = -1.5; P.legL.scale.y = P.legR.scale.y = 1; P.footL.rotation.x = P.footR.rotation.x = 0;
+  m.position.y = ground + hipUp - HIP_Y * s;
+  for (const [leg, foot, raise] of [[P.legL, P.footL, 0], [P.legR, P.footR, 0.05]]) {
+    const r = leg.userData.r || [0.08, 0.06], off = leg.position.x * s;
+    const ax = m.position.x + sx * off + fx * len, az = m.position.z + sz * off + fz * len; // the ankle, straight out in front
+    const ankleUp = groundY(ax, az) - ground + Math.max(r[1], 0.07) * s + SIT_GAP; // (the heel sits 7 cm under the ankle)
+    const down = Math.asin(Math.max(-0.6, Math.min(0.6, (hipUp - ankleUp) / len))); // how far the leg tips down to reach it
+    leg.rotation.x = -Math.PI / 2 + down - raise; // (raise: one leg a little up off the ground, so they don't look stiff)
+    leg.scale.y = 1; foot.rotation.x = 0;
+  }
   P.body.rotation.x = P.body.userData.stoop + 0.14;
   setArm(P.armL, -0.75); setArm(P.armR, -0.7);
-  m.position.y = ground - (HIP_Y - 0.1) * m.scale.y;
+  // the tunic: from the waist down to just above the ground (the highest ground round its hem), its front lower by the lean
+  const k = P.skirt && P.skirt.userData.sit;
+  if (k) {
+    const hem = k.hem * s, full = k.len * s;
+    let rise = 0;
+    for (const [dx, dz] of [[fx, fz], [-fx, -fz], [sx, sz], [-sx, -sz]]) rise = Math.max(rise, groundY(m.position.x + dx * hem, m.position.z + dz * hem) - ground);
+    const room = hipUp + (WAIST_Y - HIP_Y) * s - hem * Math.sin(P.body.rotation.x) - rise - SIT_GAP;
+    const L = Math.max(0.06 * s, Math.min(full, room));
+    P.skirt.scale.y = L / full;
+    P.skirt.position.y = k.y + (k.len - L / s) / 2; // (its top stays at the waist)
+  }
 }
 export function unsitPose(m, P, ground) {
   setLegs(P, 0);
   P.body.rotation.x = P.body.userData.stoop;
   setArm(P.armL, 0); setArm(P.armR, 0);
+  if (P.skirt && P.skirt.userData.sit) { P.skirt.scale.y = 1; P.skirt.position.y = P.skirt.userData.sit.y; }
   m.position.y = ground;
 }
 
