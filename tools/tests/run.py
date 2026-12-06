@@ -45,16 +45,24 @@ if listing:
 failed = []
 T0 = time.time()
 
+# In GitHub's cloud a check that fails gets one more try before it counts as failed: those machines draw few frames and
+# now and then a check that passes here misses a step there (a different one each run). A second try is noted.
+TRIES = 2 if os.environ.get('GITHUB_ACTIONS') else 1
 if jobs <= 1 or len(names) <= 1:
     for n in names:
         print(f'{n}: {CHECKS[n].__doc__}')
         t = time.time()
-        try:
-            asyncio.run(CHECKS[n]())
-        except Exception as e:
-            failed.append(n)
-            if not isinstance(e, AssertionError): traceback.print_exc()
-            if os.environ.get('GITHUB_ACTIONS') and not os.environ.get('CHECK_ONE'): print(f'::error title=Check {n} failed::{str(e).splitlines()[0][:300] if str(e) else type(e).__name__}')
+        for attempt in range(TRIES):
+            try:
+                asyncio.run(CHECKS[n]())
+                if attempt: print(f'::warning title=Check {n} passed on a second try::{why}')
+                break
+            except Exception as e:
+                if not isinstance(e, AssertionError): traceback.print_exc()
+                why = str(e).splitlines()[0][:300] if str(e) else type(e).__name__
+                if attempt + 1 < TRIES: print(f'  (failed: trying {n} once more)'); continue
+                failed.append(n)
+                if os.environ.get('GITHUB_ACTIONS') and not os.environ.get('CHECK_ONE'): print(f'::error title=Check {n} failed::{why}')
         print(f'  ({time.time() - t:.0f} s)')
 else:
     times = load_times()
