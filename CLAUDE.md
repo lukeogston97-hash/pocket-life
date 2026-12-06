@@ -2,7 +2,7 @@
 
 Luke's mobile "life in your pocket" game (SEED meets One Hour One Life): a persistent online world you check in on every couple of days. Built step by step with Claude.
 
-**How to add things: docs/adding.md.** Every decision so far is in docs/design/, one file per area (docs/design.md lists them). Read only the file for the area you're changing. docs/history/ is only for looking back.
+**How to add things: docs/adding.md.** How everything works now is in docs/design/, one file per area (docs/design.md lists them). Read only the file for the area you're changing. docs/history/ is only for looking back.
 
 ## Rules that always apply
 - Look: soft low-poly 3D like SEED, dark glass UI, icons only, as little on screen as possible. Luke is very particular about the look: don't restyle without asking.
@@ -29,4 +29,5 @@ Luke's mobile "life in your pocket" game (SEED meets One Hour One Life): a persi
 - Release only when Luke says ("release", "publish"): `sh tools/release.sh`, commit, push. Cloudflare Pages (project pocketlife) and the server both deploy from main within a minute or two.
 - Run `python3 tools/worlds.py test-build` after changing content/*.json or test/game/rules.js (it writes test/game-data.json and the server's copies). lint.py says if you forgot, and checks the content for mistakes. The build number and the devlog are in content/version.json.
 - Admin is admin mode (docs/design/admin.md): tap the version number on the main menu 5 times, then the admin password (asked every time; it's a Cloudflare secret, never in the repo). Also `?admin` on the address, and 5 taps on "Back soon" while maintenance is on. It works on a computer and a phone, and the admin is never a player. Never handle Luke's passwords or keys.
-- When a decision is made, add it to its file in docs/design/ (and here only if it's a rule that always applies).
+- When a decision is made, change its file in docs/design/ to say how things are now: edit the line, don't add one about what it used to be (Luke, 6 Dec 2026: keep the notes slim). The story goes in the commit message. Code comments say what the code does and why, never which version changed it. Rules that always apply go here too.
+- One session on the game at a time: two at once change the same files and one has to merge the other's work.

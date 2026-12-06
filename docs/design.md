@@ -2,11 +2,9 @@
 
 Luke's mobile "life in your pocket" game: SEED meets One Hour One Life. Built step by step with Claude.
 
-Every decision so far, split by area so an update only reads the file it needs. When something is decided, add it to the file for its area (or a new file, listed here). Each file says how things are now; when a long story of how it got there is no longer needed day to day, it moves to docs/history/ (only for looking back).
+Every decision, split by area so an update only reads the file it needs. Each file says how things are now: when something is decided or changed, change its line to say the new rule (or add one), and don't add a line about what it used to be. The story goes in the commit message (docs/design/working.md, Notes). A new area gets a new file, listed here.
 
-Since 0.2.0 the game's content is in content/*.json (one file per kind; test/game-data.json is made from them by `python3 tools/worlds.py test-build`). Where these notes say game-data.json, the section named is in content/: items, itemGroups and retired in items.json; recipes in recipes.json; placeables and crops in placeables.json; sources, plants, chopping, mining, berryBushes, regions, daylight and night in world.json; settings, stats, energyCosts, away, claims, societies and liveSettings in rules.json; looks, bodyShapes, defaultLook and testNames in people.json; tips and chatFilter in text.json; version, build and the devlog in version.json.
-
-Version numbers: 0.2.x and 0.3.x written as "old 0.3.0" are the numbers from before the reset on 23 Nov 2026 (old 0.3.8 became 0.1.0), so they're older than every 0.1.x. The next minor version, when Luke says, is a new 0.2.0.
+Since 0.2.0 the game's content is in content/*.json (one file per kind; test/game-data.json is made from them by `python3 tools/worlds.py test-build`). Where a note names a section (items, recipes, placeables, sources, plants, chopping, mining, clearing, wild, claims, societies, away, stats, energyCosts, settings, liveSettings), it's in content/.
 
 - docs/adding.md: how to add items, recipes, placeables, live settings, actions and admin tools (start here)
 - docs/design/basics.md: look, clock, age, needs, walking, controls
@@ -25,5 +23,5 @@ Version numbers: 0.2.x and 0.3.x written as "old 0.3.0" are the numbers from bef
 - docs/design/wording.md: the words players see (camp, +10 food, capitals, times, the same words in tap menus and the task list)
 - docs/design/later.md: only what isn't built yet, known limits, and what only Luke can do or decide
 - docs/design/code.md: how the code works now: the page and loading, shared rules, drawing, the server, Cloudflare's free plan, the server's guards, privacy page and tips
-- docs/design/working.md: versions, What's new, test then release, checks
-- docs/history/: code.md, later.md and admin.md as they were on 26 Nov 2026 (audits, measurements, the first admin), only for looking back; next-life.md: what Luke's closed realistic game had, in case something comes over
+- docs/design/working.md: versions, What's new, keeping these notes slim, test then release, checks
+- docs/history/, only for looking back: design-0.2.19/ (every design file as it was on 6 Dec 2026, with the full story of each decision); code.md, later.md and admin.md as they were on 26 Nov 2026 (audits, measurements, the first admin); next-life.md: what Luke's closed realistic game had, in case something comes over

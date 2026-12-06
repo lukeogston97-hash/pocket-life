@@ -51,5 +51,5 @@ Luke's rule (24 Nov 2026): when something new is added, the admin's control for 
 
 ## Every update
 - Bump `build` in content/version.json (`version` only goes up once per release, see docs/design/working.md), add short lines to the current version's devlog entry there (in "added", "improved" or "fixed", see docs/design/working.md), run `python3 tools/tests/lint.py` and the check for the area you touched, push to main and Luke tries the test link.
-- Add the decision to the right file in docs/design/.
+- Change the right file in docs/design/ to say how things are now (edit the line; no "it used to be" lines). The story goes in the commit message. Comments in code say what it does and why, not which version changed it.
 - Release only when Luke says: `sh tools/release.sh`, commit, push.
