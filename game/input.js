@@ -30,7 +30,6 @@ import {
 share({
   get camFree() { return camFree; }, set camFree(v) { camFree = v; }, closeMenu, get ndc() { return ndc; },
   get paused() { return paused; }, set paused(v) { paused = v; }, pickTarget, get ray() { return ray; }, toCanvas,
-  get wasWalking() { return wasWalking; }, set wasWalking(v) { wasWalking = v; },
 });
 
 export const ray = new THREE.Raycaster();
@@ -528,7 +527,7 @@ document.addEventListener('keydown', (e) => {
 /* ---------- camera keys on a computer: W A S D move the view, Q and E turn round your person, R and F tilt ---------- */
 const CAM_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyF']);
 export const keysDown = new Set();
-let camFree = false, wasWalking = false; // camFree: you've moved the view off your person (it glides back when they walk)
+let camFree = false; // camFree: you've moved the view off your person. It stays there until you bring it back (backToYou)
 export const typing = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 document.addEventListener('keydown', (e) => {
   if (!CAM_KEYS.has(e.code) || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -539,17 +538,33 @@ document.addEventListener('keydown', (e) => {
 });
 document.addEventListener('keyup', (e) => keysDown.delete(e.code));
 window.addEventListener('blur', () => keysDown.clear());
+// Space brings the view back to your person (Luke, 6 Dec 2026), like the button that shows while it's off them. Not while
+// typing, and it never presses a button that happens to have the focus (keyup too: that's when a button would go)
+const spaceFor = (e) => e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey && ui.mode === 'world' && !paused && !typing(e.target);
+document.addEventListener('keydown', (e) => {
+  if (!spaceFor(e)) return;
+  e.preventDefault();
+  if (!e.repeat) backToYou();
+});
+document.addEventListener('keyup', (e) => { if (spaceFor(e)) e.preventDefault(); });
+$('backBtn').addEventListener('click', () => backToYou());
+export function backToYou() {
+  if (!player || ui.mode !== 'world') return;
+  closeMenu(); // (a tap menu stays with its thing, which is about to slide away)
+  camFree = false; // followPlayer (camera.js) glides the view back over the next moment
+  panVel.set(0, 0, 0);
+}
 export const panVel = V();
 export const camVel = { turn: 0, tilt: 0 }; // turning and tilting speed, eased so keys start and stop smoothly
 export const keyAxis = (plus, minus) => (keysDown.has(plus) ? 1 : 0) - (keysDown.has(minus) ? 1 : 0);
 export function keyCamera(dt) {
   const t = controls.target;
-  // Q and E: turn round your person
+  // Q and E: turn round your person, or round the middle of the view while it's off them (6 Dec 2026: it stays off them now)
   camVel.turn += (keyAxis('KeyE', 'KeyQ') * 1.5 - camVel.turn) * Math.min(1, dt * 5);
   if (Math.abs(camVel.turn) < 0.002 && !keysDown.has('KeyE') && !keysDown.has('KeyQ')) camVel.turn = 0;
   const turn = camVel.turn * dt;
   if (turn && player) {
-    const c = Math.cos(turn), s = Math.sin(turn), px = player.position.x, pz = player.position.z;
+    const c = Math.cos(turn), s = Math.sin(turn), px = camFree ? t.x : player.position.x, pz = camFree ? t.z : player.position.z;
     for (const v of [camera.position, t]) {
       const dx = v.x - px, dz = v.z - pz;
       v.x = px + dx * c + dz * s;

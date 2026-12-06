@@ -29,9 +29,12 @@ export function placeCamera() {
   camera.position.copy(controls.target).add(V().setFromSpherical(new THREE.Spherical(24, deg(55), deg(26))));
   controls.update();
 }
+// The view follows your person unless you've moved it off them (camFree: W A S D, or dragging something to the edge). It
+// stays where you put it until you bring it back (Luke, 6 Dec 2026: it used to glide back every time your person set off
+// on a task): Space on a computer, or the button that shows while the view is off them (backToYou in input.js).
+const backBtn = document.getElementById('backBtn');
 export function followPlayer(dt) {
-  if (game.walk.target && !game.wasWalking && !game.dragPoint) game.camFree = false; // your person set off: glide back to them (not mid-drag)
-  game.wasWalking = !!game.walk.target;
+  if (backBtn.hidden === game.camFree) backBtn.hidden = !game.camFree; // (the button shows while the view is off your person)
   const k = Math.min(1, dt * 4);
   const fx = game.camFree ? controls.target.x : player.position.x, fz = game.camFree ? controls.target.z : player.position.z;
   const gy = game.camFree ? groundY(fx, fz) : game.playerGround;
