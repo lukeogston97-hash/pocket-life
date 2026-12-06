@@ -4,7 +4,9 @@ Runs the real server code on this computer and plays the test build (`test/`) in
 
 - First time: `cd tools/tests && npm install` (plus Python Playwright and Chrome; set CHROME to its path if it isn't /usr/bin/google-chrome).
 - Small change: `python3 tools/tests/run.py quick` (layout + smoke, about a minute) plus the check for what you touched.
-- All checks (only after big changes, about 35 minutes; skips `screens`): `python3 tools/tests/run.py`. `screens` only when reviewing the look: `python3 tools/tests/run.py screens`. One or two: `python3 tools/tests/run.py menu grass_and_tools`.
+- All checks (only after big changes, about 30 minutes; skips `screens`): `python3 tools/tests/run.py`. It runs 2 checks side by side (`-j 2`, the default; each in its own process with its own ports and build folder), the longest first by the last run's times (build/times.json); `-j 1` runs them one after another. Only one run.py at a time.
+- Jobs and walking run 4 times quicker in the checks (`CHECK_SPEED`, default 4: settings.checkSpeed in the game and the same on the checks' server). A check that needs real time sets it for its page: `W.page('x', data={'settings': {'checkSpeed': 1}})` (task_list and tasks_away do). `CHECK_SPEED=1` plays everything in real time.
+- Admin taps on a thing use `clear_tap` / `FIND_TAP` in checks.py: a tap goes to what's in front, so they look for a spot (and turn the view) where nothing is in the way. `screens` only when reviewing the look: `python3 tools/tests/run.py screens`. One or two: `python3 tools/tests/run.py menu grass_and_tools`.
 - `layout` compares the world layout with `layout-baseline.json`. It must not change, or shared items and bushes won't line up with the live world. Only after an intended layout change: `UPDATE_LAYOUT=1 python3 tools/tests/run.py layout`.
 - `screens` saves screenshots of every screen (phone and computer) in `tools/tests/shots/` to look over.
 - Add a check: write an async function in `checks.py` and add it to `CHECKS`.

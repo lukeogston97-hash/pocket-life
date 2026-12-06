@@ -2,3 +2,4 @@ node_modules/
 shots/
 build/
 __pycache__/
+build-*/

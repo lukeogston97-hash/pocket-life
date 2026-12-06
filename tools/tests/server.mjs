@@ -2,7 +2,8 @@
 // ws://127.0.0.1:8795/world, with storage kept in memory. Env: ADMIN_CODE (default secret123456),
 // FISHKIT=1 gives a fishing spear, a campfire and 6 sticks (a kit's tools start on the tool bar; KIT_IN_BAG=1 puts them in the inventory). TESTKIT=1 gives every new person 2 sticks, 3 stones, 1 twine and a stone axe, MINEKIT=1 a stone pickaxe, CAMPKIT=1 a log, 8 sticks and 2 stones (a campfire's things, plus 6 sticks of fuel), CRAFTKIT=1 3 sticks, 4 stones and 3 twine (for the craft mat), COLLAPSE=1 starts them with no Rest.
 import { WebSocketServer } from 'ws';
-import { World } from './build/server.mjs';
+import { pathToFileURL } from 'node:url';
+const { World } = await import(process.env.SERVER_BUNDLE ? pathToFileURL(process.env.SERVER_BUNDLE).href : './build/server.mjs'); // (each run.py worker bundles into its own folder)
 const store = new Map(); const socks = [];
 const env = { ADMIN_CODE: process.env.ADMIN_CODE || 'secret123456' };
 // Point-in-time recovery, as on Cloudflare (it keeps 30 days of the world's storage; server/src/restore.js): every change

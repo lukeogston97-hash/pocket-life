@@ -1,6 +1,6 @@
 """The checks. Each is an async function taking nothing; run.py runs them. Add new ones at the bottom and to CHECKS."""
 import json, os
-from lib import world, join, idle, text, shown, shot, expect, HERE, HTTP_PORT, TIPS
+from lib import world, join, idle, text, shown, shot, expect, HERE, HTTP_PORT, WS_PORT, TIPS
 
 GAME_DATA = json.load(open(os.path.join(HERE, '..', '..', 'test', 'game-data.json')))
 KNIFE_USES = GAME_DATA['items']['knife']['tool']['uses']
@@ -349,7 +349,7 @@ async def tasks_away():
     (0.1.7, server/src/tasks.js): things on it get done, Welcome back says so, and what's left comes back to your list."""
     away = {**json.load(open(os.path.join(HERE, '..', '..', 'test', 'game-data.json')))['away'], 'comeBackSeconds': 1}  # (the short break after leaving, cut down: a quick check)
     async with world({'away': away}) as W:
-        a = await W.page('tasksA', data={'away': {'comeBackSeconds': 1}}); await join(a)
+        a = await W.page('tasksA', data={'away': {'comeBackSeconds': 1}, 'settings': {'checkSpeed': 1}}); await join(a)  # (real time: the pick-ups must still be on the list when it leaves)
         here = "[__pl.player.position.x, __pl.player.position.z]"
         p0 = await a.evaluate(here)
         await a.evaluate("(() => { const p = __pl.player.position; __pl.queueTask({ type: 'walk', x: p.x + 5, z: p.z + 0.5 }); })()")
@@ -1014,7 +1014,7 @@ async def crowd():
     data = json.load(open(os.path.join(HERE, '..', '..', 'test', 'game-data.json')))
     async with world() as W:
         a = await W.page('crowdA'); await join(a); await a.wait_for_timeout(500)
-        subprocess.run(['node', os.path.join(HERE, 'bots.mjs'), '40', data['version'], str(data['build'])], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(['node', os.path.join(HERE, 'bots.mjs'), '40', data['version'], str(data['build']), str(WS_PORT)], check=True, stdout=subprocess.DEVNULL)  # (this run's server)
         await a.wait_for_timeout(3000)
         n = await a.evaluate("(() => { const all = [...__pl.others.values()]; return [all.length, all.filter((o) => o.body).length, all.filter((o) => o.shown).length, __pl.peopleDrawn()]; })()")
         expect(n[0] == 40, f'everyone is known about ({n[0]} people)')
@@ -1451,6 +1451,26 @@ async def admin_mode():
 # where a spot in the world is on the admin's screen (the same sum the game's name tags use)
 SCREEN = """(x, y, z) => { const v = new __pl.THREE.Vector3(x, y, z).project(__pl.camera), c = document.getElementById('world').getBoundingClientRect();
   return [c.left + (v.x * 0.5 + 0.5) * c.width, c.top + (-v.y * 0.5 + 0.5) * c.height, v.z < 1]; }"""
+# A spot on screen near a point in the world where an admin's tap really lands on what's wanted ('ground', 'placed'...).
+# A tap goes to what's in front, so a tree or boulder between the camera and the point would take it: this tries the
+# point, then rings round it, and gives the first spot that's right ([x, y, true]), or the point itself if none is.
+FIND_TAP = """((x, y, z, want) => { const v = new __pl.THREE.Vector3(), c = document.getElementById('world').getBoundingClientRect();
+  const at = (px, py, pz) => { v.set(px, py, pz).project(__pl.camera); return [c.left + (v.x * 0.5 + 0.5) * c.width, c.top + (-v.y * 0.5 + 0.5) * c.height, v.z < 1]; };
+  for (const r of [0, 0.3, 0.6, 1]) for (let k = 0; k < (r ? 8 : 1); k++) {
+    const s = at(x + Math.cos(k * Math.PI / 4) * r, y, z + Math.sin(k * Math.PI / 4) * r);
+    if (s[2] && __pl.adminAt(s[0], s[1]).kind === want) return s; }
+  return at(x, y, z); })"""
+
+
+async def clear_tap(pg, x, y, z, want):
+    """FIND_TAP, turning the admin's view round the point an eighth at a time until nothing is in front of it."""
+    for _ in range(8):
+        sx, sy, front = await pg.evaluate(f"({FIND_TAP})({x}, {y}, {z}, '{want}')")
+        if front and await pg.evaluate(f"__pl.adminAt({sx}, {sy}).kind === '{want}'"): break
+        await pg.evaluate("""(() => { const c = __pl.camera.position, t = __pl.controls.target, a = Math.PI / 4, dx = c.x - t.x, dz = c.z - t.z;
+          c.x = t.x + dx * Math.cos(a) - dz * Math.sin(a); c.z = t.z + dx * Math.sin(a) + dz * Math.cos(a); __pl.controls.update(); })()""")
+        await frames(pg, 2)
+    return sx, sy, front
 
 
 async def admin_taps():
@@ -1467,7 +1487,7 @@ async def admin_taps():
         expect(p is not None, 'the admin sees the player in the world')
         # the ground, 4 m from them: Add item
         gx, gz = p[0] + 4, p[2] + 1
-        sx, sy, front = await a.evaluate(f"({SCREEN})({gx}, {p[1]}, {gz})")
+        sx, sy, front = await a.evaluate(f"({FIND_TAP})({gx}, {p[1]}, {gz}, 'ground')")
         expect(front and 380 < sx < 1400 and 80 < sy < 860, f'that spot is on screen ({sx:.0f}, {sy:.0f})')
         await a.mouse.click(sx, sy); await a.wait_for_timeout(600)
         m = await menu()
@@ -1754,7 +1774,7 @@ async def admin_extras():
         fx, fy, fz = await a.evaluate(f"(() => {{ const th = __pl.placed.get({fid}); return [th.x, __pl.controls.target.y, th.z]; }})()")
         await a.click('#adminFires >> text=Fly to'); await frames(a, 3)
         fx, fy, fz = await a.evaluate(f"(() => {{ const th = __pl.placed.get({fid}); return [th.x, __pl.controls.target.y - 0.8, th.z]; }})()")
-        sx, sy, front = await a.evaluate(f"({SCREEN})({fx}, {fy}, {fz})")
+        sx, sy, front = await clear_tap(a, fx, fy, fz, 'placed')
         expect(front and 400 < sx < 1400 and 80 < sy < 860, f'Fly to puts the fire in view ({sx:.0f}, {sy:.0f})')
         await a.mouse.click(sx, sy); await a.wait_for_timeout(600)
         m = await menu()
@@ -2540,14 +2560,16 @@ async def wild():
 
 async def server_tests():
     """The server's own code, tested with no browser (quick): the admin's fire, claim, Log, rename and message tools, live item numbers, that an old admin flag gives a player nothing, that things which aren't in the world can't be chopped, mined or picked, societies, task lists carried on while away, old things left on the ground fading, and stumps and boulders growing back, and the wild growing back and clearing land in your camp (wild.mjs, 0.2.9)."""
-    import subprocess
+    import subprocess, concurrent.futures
     from lib import bundle
-    bundle()
-    for f in ['admin_extras.mjs', 'live_items.mjs', 'stale_admin.mjs', 'cheats.mjs', 'societies.mjs', 'tasks.mjs', 'fade.mjs', 'forget.mjs', 'accounts.mjs', 'regrow.mjs', 'toolbar.mjs', 'farming.mjs', 'storage.mjs', 'shelter.mjs', 'retire.mjs', 'upgrades.mjs', 'wild.mjs']:
-        r = subprocess.run(['node', f], cwd=HERE, capture_output=True, text=True, timeout=180)
-        last = (r.stdout.strip().splitlines() or ['(nothing printed)'])[-1]
-        if r.returncode: print(r.stdout[-4000:], r.stderr[-2000:])
-        expect(r.returncode == 0, f'{f}: {last[:160]}')
+    bundle(build=os.path.join(HERE, 'build'))  # (the .mjs files import ./build/server.mjs; run.py's workers use folders of their own)
+    files = ['admin_extras.mjs', 'live_items.mjs', 'stale_admin.mjs', 'cheats.mjs', 'societies.mjs', 'tasks.mjs', 'fade.mjs', 'forget.mjs', 'accounts.mjs', 'regrow.mjs', 'toolbar.mjs', 'farming.mjs', 'storage.mjs', 'shelter.mjs', 'retire.mjs', 'upgrades.mjs', 'wild.mjs']
+    run = lambda f: subprocess.run(['node', f], cwd=HERE, capture_output=True, text=True, timeout=180)
+    with concurrent.futures.ThreadPoolExecutor(2) as pool:  # (two at a time: they don't share anything)
+        for f, r in zip(files, pool.map(run, files)):
+            last = (r.stdout.strip().splitlines() or ['(nothing printed)'])[-1]
+            if r.returncode: print(r.stdout[-4000:], r.stderr[-2000:])
+            expect(r.returncode == 0, f'{f}: {last[:160]}')
 
 
 async def leaving():
@@ -2804,7 +2826,7 @@ async def task_list():
     line; tapping the world folds it again. Nothing to do: Waiting for a command. The list counts the Now task as 1, the
     same as the numbers over things."""
     async with world() as W:
-        a = await W.page('taskList'); await join(a)
+        a = await W.page('taskList', data={'settings': {'checkSpeed': 1}}); await join(a)  # (real time: the walks have to still be going while it looks)
         expect(await text(a, '#queueNow') == 'Waiting for a command' and await shown(a, '#queue') and not await shown(a, '#queueFold'),
                f'with nothing to do: a small box that says Waiting for a command ({await text(a, "#queueNow")!r})')
         await a.click('#qTabSchedule'); await a.wait_for_timeout(300)

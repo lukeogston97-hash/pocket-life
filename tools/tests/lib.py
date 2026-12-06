@@ -10,16 +10,22 @@ ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 SHOTS = os.path.join(HERE, 'shots')
 FONTS = os.path.join(HERE, 'node_modules', '@fontsource', 'nunito', 'files')  # the game's font, for pictures (pictures.py)
 CHROME = os.environ.get('CHROME', '/usr/bin/google-chrome')
-HTTP_PORT, WS_PORT = 8794, 8795
+# Each run.py worker has its own ports and build folder (CHECK_PORT, set by run.py -j), so checks can run side by side.
+HTTP_PORT = int(os.environ.get('CHECK_PORT', 8794)); WS_PORT = HTTP_PORT + 1
+BUILD = os.path.join(HERE, 'build' if HTTP_PORT == 8794 else f'build-{HTTP_PORT}')
+# Jobs and walking run this many times quicker in the checks (settings.checkSpeed, the same in the game and the server).
+# CHECK_SPEED=1 plays them in real time; a check can set its own with data={'settings': {'checkSpeed': 1}} and world({'checkSpeed': 1}).
+CHECK_SPEED = float(os.environ.get('CHECK_SPEED', 4))
 TIPS = list(json.load(open(os.path.join(ROOT, 'test', 'game-data.json'), encoding='utf-8'))['tips']['words'])  # the first-steps tips (game/tips.js)
 TEST_NAMES = json.load(open(os.path.join(ROOT, 'test', 'game-data.json'), encoding='utf-8'))['testNames']  # each page's ready-made name (names are one of a kind: World.page)
 NOISE = ('Failed to load resource', 'GPU stall', 'WebGL', 'Automatic fallback to software')
 
 
-def bundle(game_changes=None):
-    """Bundle the server for running here. game_changes: dict merged into server/game.json first (e.g. {'maxPlaying': 2})."""
+def bundle(game_changes=None, build=None):
+    """Bundle the server for running here. game_changes: dict merged into server/game.json first (e.g. {'maxPlaying': 2}).
+    build: the folder (this worker's own by default; the quick server tests import from tools/tests/build)."""
     src = os.path.join(ROOT, 'server')
-    build = os.path.join(HERE, 'build')
+    build = build or BUILD
     work = os.path.join(build, 'server')
     shutil.rmtree(work, ignore_errors=True)
     shutil.copytree(src, work, ignore=shutil.ignore_patterns('node_modules', '.wrangler'))
@@ -40,10 +46,10 @@ async def world(game_changes=None, **env):
         with socket.socket() as sk:
             if sk.connect_ex(('127.0.0.1', port)) == 0: raise RuntimeError(f'port {port} is busy: is another check still running?')
     os.makedirs(SHOTS, exist_ok=True)
-    bundle(game_changes)
+    bundle({'checkSpeed': CHECK_SPEED, **(game_changes or {})})
     http = subprocess.Popen([sys.executable, '-m', 'http.server', str(HTTP_PORT), '--bind', '127.0.0.1'], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    log = open(os.path.join(HERE, 'build', 'server.log'), 'w')
-    srv = subprocess.Popen(['node', os.path.join(HERE, 'server.mjs')], cwd=HERE, env={**os.environ, **{k: str(v) for k, v in env.items()}}, stdout=log, stderr=subprocess.STDOUT)
+    log = open(os.path.join(BUILD, 'server.log'), 'w')
+    srv = subprocess.Popen(['node', os.path.join(HERE, 'server.mjs')], cwd=HERE, env={**os.environ, 'PORT': str(WS_PORT), 'SERVER_BUNDLE': os.path.join(BUILD, 'server.mjs'), **{k: str(v) for k, v in env.items()}}, stdout=log, stderr=subprocess.STDOUT)
     time.sleep(1.2)
     try:
         async with async_playwright() as p:
@@ -103,6 +109,7 @@ class World:
             resp = await route.fetch(); d = json.loads(await resp.text())
             d['server'] = f'ws://127.0.0.1:{WS_PORT}/world'
             d['settings']['autoName'] = True  # the checks make a person with one tap (off in the real game)
+            d['settings']['checkSpeed'] = CHECK_SPEED  # (jobs and walking quicker, as on the checks' server: world())
             d['testNames'] = [own_name]
             for k, v in (data or {}).items():
                 if isinstance(v, dict) and isinstance(d.get(k), dict): d[k].update(v)
@@ -123,7 +130,9 @@ class World:
 
 async def join(pg):
     """From the main menu: Play, then make a person (or carry on as yours) and wait to be in the world."""
-    await pg.click('#playBtn'); await pg.wait_for_timeout(1500)
+    await pg.click('#playBtn')
+    await pg.wait_for_function("!document.getElementById('creator').hidden || document.getElementById('mainMenu').hidden", timeout=30000)
+    await pg.wait_for_timeout(300)
     if await pg.evaluate("!document.getElementById('creator').hidden"):
         await pg.click('.start-btn')
     await pg.wait_for_function("document.getElementById('mainMenu').hidden && !document.getElementById('app').classList.contains('is-creating')", timeout=30000)
@@ -133,8 +142,9 @@ async def join(pg):
 
 async def idle(pg, max_s=40):
     """Wait until the person has nothing left to do."""
-    for _ in range(int(max_s * 2)):
-        await pg.wait_for_timeout(500)
+    await pg.wait_for_timeout(300)  # (a task just asked for may take a moment to reach the list)
+    for _ in range(int(max_s * 5)):
+        await pg.wait_for_timeout(200)
         if await pg.evaluate("!__pl.tasks.current && !__pl.tasks.list.length"): return True
     return False
 

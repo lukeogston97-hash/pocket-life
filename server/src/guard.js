@@ -71,7 +71,7 @@ export const guardMethods = {
     if (!b) { if (this.work.size > 2000) this.work.clear(); this.work.set(p.who, (b = { left: WORK.most, at: now })); }
     b.left = Math.min(WORK.most, b.left + (now - b.at));
     b.at = now;
-    const cost = seconds * WORK.share;
+    const cost = (seconds * WORK.share) / (G.checkSpeed || 1); // (checkSpeed: only the checks set it, tools/tests/lib.py)
     if (b.left < cost) return false;
     b.left -= cost;
     return true;
@@ -118,7 +118,7 @@ export const guardMethods = {
     if (p.sleeping && d > 0.5 && now - (p.sleptAt || 0) > 5000) return false; // (the game may be finishing a step as they collapse)
     let b = moveLeft.get(ws);
     if (!b) moveLeft.set(ws, (b = { left: MOVE.most, at: now }));
-    b.left = Math.min(MOVE.most, b.left + ((now - b.at) / 1000) * (G.walkSpeed || 2.2) * MOVE.faster);
+    b.left = Math.min(MOVE.most, b.left + ((now - b.at) / 1000) * (G.walkSpeed || 2.2) * (G.checkSpeed || 1) * MOVE.faster);
     b.at = now;
     if (d > b.left + 0.5) return false;
     b.left -= d;
