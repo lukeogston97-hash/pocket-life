@@ -26,4 +26,4 @@ Version numbers: 0.2.x and 0.3.x written as "old 0.3.0" are the numbers from bef
 - docs/design/later.md: only what isn't built yet, known limits, and what only Luke can do or decide
 - docs/design/code.md: how the code works now: the page and loading, shared rules, drawing, the server, Cloudflare's free plan, the server's guards, privacy page and tips
 - docs/design/working.md: versions, What's new, test then release, checks
-- docs/history/: code.md, later.md and admin.md as they were on 26 Nov 2026 (audits, measurements, the first admin), only for looking back
+- docs/history/: code.md, later.md and admin.md as they were on 26 Nov 2026 (audits, measurements, the first admin), only for looking back; next-life.md: what Luke's closed realistic game had, in case something comes over
