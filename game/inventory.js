@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { game, share } from './links.js';
 import { matIs, recipeWants, squaresUsed, storeRoom, tidyBar } from './rules.js';
-import { camera, canvas, renderer, SETTINGS, V } from './core.js';
+import { camera, canvas, DATA, renderer, SETTINGS, V } from './core.js';
 import { terrain } from './land.js';
 import { $, buildItem, countLabel, deg, fmt, groupOf, GROUPS, ITEMS, RECIPES } from './items.js';
 import { disposeMaterials } from './people.js';
@@ -706,7 +706,20 @@ function drawMat() {
 const CRAFT_GROUPS = GROUPS; // items.js
 export const recipeGroup = (r) => (r.group && CRAFT_GROUPS.includes(r.group) ? r.group : groupOf(ITEMS[madeBy(r)]));
 const groupOrder = (g) => (CRAFT_GROUPS.includes(g) ? CRAFT_GROUPS.indexOf(g) : CRAFT_GROUPS.length);
-// how many steps a thing is from what's found lying about (0: no recipe makes it): a sharp stone 1, a stone axe 3
+// how many steps a thing is from what's found lying about: a sharp stone 1, a stone axe 3. Something gathered by hand is 0
+// (twine, berries, apples). Something only a tool gets is as far as that tool (0.2.15: a log needs a stone axe, so it's
+// 3 and the campfire 4; a raw fish needs a fishing spear), so the campfire and the shelter no longer look as simple as a
+// sharp stone. GATHER: every way of getting things that isn't a recipe, and the tool it takes ({ gives, tool, needed })
+const GATHER = (() => {
+  const out = [], add = (gives, tool, needed) => { if (gives) out.push({ gives: Object.keys(gives), tool: tool || null, needed: !!(tool && needed) }); };
+  const C = DATA.chopping || {}, M = DATA.mining || {};
+  for (const k of ['tree', 'stump']) if (C[k]) add(C[k].gives, C.tool, true);
+  for (const k of ['rock', 'boulder']) if (M[k]) add(M[k].gives, M.tool, true);
+  for (const s of Object.values(DATA.sources || {})) { add(s.harvest, s.tool, false); if (s.fish) add({ [s.fish.catch]: 1 }, s.fish.tool, true); }
+  for (const p of Object.values(DATA.plants || {})) { add(p.gives, p.tool, p.toolNeeded); if (p.seeds) add(p.seeds.gives, null, false); }
+  for (const c of Object.values(DATA.clearing || {})) add(c.gives, c.tool, true);
+  return out;
+})();
 const STEPS = {};
 function stepsOf(kind, seen = new Set()) {
   if (kind in STEPS) return STEPS[kind];
@@ -714,11 +727,15 @@ function stepsOf(kind, seen = new Set()) {
   if (seen.has(kind)) return 0;
   seen.add(kind);
   const r = RECIPES.find((x) => madeBy(x) === kind);
-  STEPS[kind] = r ? 1 + Math.max(0, ...Object.keys(recipeWants(r)).map((k) => stepsOf(k, seen))) : 0;
+  if (r) STEPS[kind] = 1 + Math.max(0, ...Object.keys(recipeWants(r)).map((k) => stepsOf(k, seen)));
+  else { // gathered: 0 by hand, else as far as the nearest tool that gets it
+    const ways = GATHER.filter((g) => g.gives.includes(kind));
+    STEPS[kind] = !ways.length || ways.some((g) => !g.needed) ? 0 : Math.min(...ways.map((g) => stepsOf(g.tool, seen)));
+  }
   return STEPS[kind];
 }
 // a recipe's own steps: one more than what it takes (the same as what it makes, but for sticks, which lie about too but
-// need a knife to cut from a log: 3, not 0)
+// need a log and a knife to cut from one: 4, not 0)
 const recipeSteps = (r) => 1 + Math.max(0, ...Object.keys(recipeWants(r)).map((k) => stepsOf(k)));
 let foundDrawn = '', foundWhich = ''; // foundWhich: the button and search the list was last drawn for
 function foundRow(r) {

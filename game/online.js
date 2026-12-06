@@ -97,7 +97,7 @@ export function goOnline() {
       if (m.t === 'admin' && game.adminMode.asking) game.adminLoginAnswer(true);
       game.adminMessage(m);
     }
-    else if (m.t === 'slow') { game.menuJoining = false; if (ui.mode === 'menu') drawMenu(); showTag('Slow down a little', headTop(), 2); }
+    else if (m.t === 'slow') { game.menuJoining = false; if (ui.mode === 'menu') drawMenu(); showTag('Slow down a little', headTop(), 2); syncSoon(); }
     else if (m.t === 'reported') showTag(m.ok ? 'Thanks, your report was sent' : "They've left, so it couldn't be sent", headTop(), 2.5);
     else if (m.t === 'welcome') welcome(m);
     else if (m.t === 'line') { game.menuLine = m.place || 0; if (m.missed) { net.mode = 'watch'; game.menuJoining = false; } if (ui.mode === 'menu') drawMenu(); }
@@ -399,6 +399,20 @@ function flushOutbox() {
   game.sendMove(); // where you are now (the server checks you're near what you did)
   for (const [, msg] of fresh) net.sock.send(JSON.stringify(msg));
   net.sock.send(JSON.stringify({ t: 'sync' })); // then your person as the server has them now
+}
+// Told to slow down (0.2.15): the game may already show what the server turned down, like a fourth Make tapped within a
+// second (the server allows about one a second, three at once), so it asks for your person as the server has them, which
+// puts that right straight away instead of at the next tick. Once for a burst of them, and at most every 6 seconds (the
+// server allows a sync about every 5).
+let syncDue = null, syncedAt = -1e9;
+function syncSoon() {
+  if (syncDue || ui.mode !== 'world' || !player) return;
+  syncDue = setTimeout(() => {
+    syncDue = null;
+    if (!game.online() || ui.mode !== 'world' || !player) return;
+    syncedAt = performance.now();
+    net.sock.send(JSON.stringify({ t: 'sync' }));
+  }, Math.max(400, syncedAt + 6000 - performance.now()));
 }
 function shareTake(item) {
   shared.taking.set(item.id, item.kind);
