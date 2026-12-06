@@ -23,8 +23,8 @@ t0 = time.time(); said = ''
 while True:
     runs = ours(api(f'repos/{REPO}/commits/{sha}/check-runs?per_page=100')['check_runs'])
     done = [r for r in runs if r['status'] == 'completed']
-    if runs and len(done) == len(runs) and len(runs) >= 7: break
-    now = f'{len(done)} of {len(runs) or 7} done'
+    if runs and len(done) == len(runs) and len(runs) >= 13: break
+    now = f'{len(done)} of {len(runs) or 13} done'
     if now != said: print(f'{now} ({(time.time() - t0) / 60:.0f} min)', flush=True); said = now
     if time.time() - t0 > 40 * 60: print('Still not done after 40 minutes.'); sys.exit(2)
     time.sleep(20)

@@ -1,5 +1,5 @@
-# Every check (tools/tests) in GitHub's free cloud: 6 machines at once (4 cores each), 2 checks side by side on each,
-# split by the times in tools/tests/times.json. Runs on every push to main, and to a checks/... branch to check something
+# Every check (tools/tests) in GitHub's free cloud: 12 machines at once (4 cores each), one check at a time on each (so
+# its software 3D gets every core and draws enough frames), split by the times in tools/tests/times.json. Runs on every push to main, and to a checks/... branch to check something
 # before it goes to main. Read the results from Claude's computer with python3 tools/tests/ci.py (README.md there).
 name: checks
 on:
@@ -20,13 +20,13 @@ jobs:
       - run: cd tools/tests && npm ci
       - run: python3 tools/tests/lint.py
   checks:
-    name: checks ${{ matrix.shard }}/6
+    name: checks ${{ matrix.shard }}/12
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,5 +35,5 @@ jobs:
         with: { python-version: '3.12' }
       - run: pip install playwright==1.63.0
       - run: cd tools/tests && npm ci
-      - run: python3 tools/tests/run.py -j 2 --shard ${{ matrix.shard }}/6
+      - run: python3 tools/tests/run.py -j 1 --shard ${{ matrix.shard }}/12
         env: { CHROME: /usr/bin/google-chrome }

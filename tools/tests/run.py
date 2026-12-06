@@ -54,6 +54,7 @@ if jobs <= 1 or len(names) <= 1:
         except Exception as e:
             failed.append(n)
             if not isinstance(e, AssertionError): traceback.print_exc()
+            if os.environ.get('GITHUB_ACTIONS') and not os.environ.get('CHECK_ONE'): print(f'::error title=Check {n} failed::{str(e).splitlines()[0][:300] if str(e) else type(e).__name__}')
         print(f'  ({time.time() - t:.0f} s)')
 else:
     times = load_times()

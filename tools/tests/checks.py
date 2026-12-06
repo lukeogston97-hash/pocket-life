@@ -353,9 +353,12 @@ async def tasks_away():
         here = "[__pl.player.position.x, __pl.player.position.z]"
         p0 = await a.evaluate(here)
         await a.evaluate("(() => { const p = __pl.player.position; __pl.queueTask({ type: 'walk', x: p.x + 5, z: p.z + 0.5 }); })()")
-        await a.click('#menuBtn'); await a.wait_for_timeout(4500)
-        p1 = await a.evaluate(here)
-        moved = ((p1[0] - p0[0]) ** 2 + (p1[1] - p0[1]) ** 2) ** 0.5
+        await a.click('#menuBtn')
+        for _ in range(40):  # (up to 20 s: a slow computer draws few frames, and each frame moves your person 0.05 s at most)
+            await a.wait_for_timeout(500)
+            p1 = await a.evaluate(here)
+            moved = ((p1[0] - p0[0]) ** 2 + (p1[1] - p0[1]) ** 2) ** 0.5
+            if moved > 3.5: break
         expect(moved > 3.5, f'a walk carries on while the Menu is open ({moved:.1f} m)')
         await a.click('#resumeBtn')
         # the two nearest loose things to pick up, then a long walk, and Exit straight away
@@ -1027,7 +1030,7 @@ async def crowd():
 async def bagdrag():
     """Drag a tile out of the bag: onto a built campfire adds fuel, onto the ground is a drop task (with a see-through copy) that puts one there; the bag comes back after."""
     async with world({}, FISHKIT=1) as W:
-        a = await W.page('dragA'); await join(a)
+        a = await W.page('dragA', data={'settings': {'checkSpeed': 1}})  # (real time: the drop must still be on its way while its number is looked at); await join(a)
         await a.click('#bagBtn'); await a.wait_for_timeout(400)
         await a.click('#bagList .bag-tile[data-kind="campfire"]'); await a.wait_for_timeout(200)
         await a.click('#bagInfo button.go'); await a.wait_for_timeout(400)
@@ -1338,6 +1341,17 @@ async def admin_people():
 
 
 CAM = "(() => { const c = __pl.controls; return { pan: c.enablePan, min: c.minDistance, max: c.maxDistance, lo: +c.minPolarAngle.toFixed(4), hi: +c.maxPolarAngle.toFixed(4), one: c.touches.ONE, two: c.touches.TWO, on: c.enabled }; })()"
+
+
+async def settled(pg, most=90):
+    """Wait until the view has stopped moving: the camera the same over 3 frames (on a slow computer it glides for longer)."""
+    last, still = None, 0
+    for _ in range(most):
+        t = await pg.evaluate('[__pl.controls.target.x, __pl.controls.target.y, __pl.controls.target.z, __pl.camera.position.x, __pl.camera.position.y, __pl.camera.position.z]')
+        still = still + 1 if last and max(abs(x - y) for x, y in zip(t, last)) < 0.002 else 0
+        if still >= 3: return True
+        last = t; await frames(pg, 1)
+    return False
 
 
 async def frames(pg, n, timeout=120000):
@@ -2611,7 +2625,7 @@ async def leaving():
         await a.keyboard.press('Escape'); await a.click('#pauseSettingsBtn'); await a.click('#leaveBtn')
         await a.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
         await a.mouse.down()
-        await a.wait_for_function(f"localStorage.getItem('pocket-life:pid') !== '{pid}'", timeout=15000)
+        await a.wait_for_function(f"localStorage.getItem('pocket-life:pid') !== '{pid}'", timeout=45000)
         await a.mouse.up()
         await a.wait_for_load_state()
         await a.wait_for_function("!document.getElementById('boot') && document.getElementById('playSub') && document.getElementById('playSub').textContent", timeout=30000)
@@ -2964,7 +2978,7 @@ async def recipes_list():
     swipes down to close from the bar at its top (a short pull springs back)."""
     async with world(CRAFTKIT=1) as W:
         for tag, w, h in [('phone', 390, 844), ('pc', 1280, 800)]:
-            a = await W.page(f'reclist{tag}', w, h); await join(a)
+            a = await W.page(f'reclist{tag}', w, h, fonts=True); await join(a)  # (the real font: row heights depend on it)
             await a.click('#bagBtn'); await a.wait_for_timeout(300)
             await a.click('#bagTabRecipes')
             await a.wait_for_function("!!document.querySelector('#foundList li:first-child img.pic, #foundList li:first-child .dot')", timeout=60000)  # (pictures come as rows come near: a frame or two)
@@ -3012,7 +3026,7 @@ async def camera_back():
         for tag, w, h in [('pc', 1280, 800), ('phone', 390, 844)]:
             a = await W.page(f'camback{tag}', w, h); await join(a)
             expect(not await a.evaluate(btn) and await a.evaluate(gap) < 1, f'{tag}: the view starts on your person, with no back button')
-            await a.keyboard.down('KeyW'); await frames(a, 10); await a.keyboard.up('KeyW'); await frames(a, 8)
+            await a.keyboard.down('KeyW'); await frames(a, 10); await a.keyboard.up('KeyW'); await frames(a, 8); await settled(a)
             off = await a.evaluate(gap)
             expect(off > 2 and await a.evaluate(btn), f'{tag}: W moves the view off your person ({off:.1f} m) and the back button shows')
             t0 = await a.evaluate('[__pl.controls.target.x, __pl.controls.target.z]')
@@ -3065,7 +3079,7 @@ async def tap_accuracy():
         side = (b['x'] - b['uz'] * (b['r'] + 2.2), b['z'] + b['ux'] * (b['r'] + 2.2))  # (your person: off to one side, out of the way)
         await a.evaluate(f"__pl.queueTask({{ type: 'walk', x: {side[0]:.2f}, z: {side[1]:.2f} }})"); await idle(a, 90)
         await a.evaluate(f"__pl.queueTask({{ type: 'drop', kind: 'stone', n: 1, x: {sx:.2f}, z: {sz:.2f} }})"); await idle(a, 60)
-        await a.evaluate(f"__pl.queueTask({{ type: 'walk', x: {side[0]:.2f}, z: {side[1]:.2f} }})"); await idle(a, 60); await frames(a, 30)
+        await a.evaluate(f"__pl.queueTask({{ type: 'walk', x: {side[0]:.2f}, z: {side[1]:.2f} }})"); await idle(a, 60); await frames(a, 30); await settled(a)
         st = await a.evaluate(f"(() => {{ const it = __pl.world.items.filter((i) => i.kind === 'stone').sort((p, q) => Math.hypot(p.x - {sx}, p.z - {sz}) - Math.hypot(q.x - {sx}, q.z - {sz}))[0]; return it ? [it.id, it.x, it.z, __pl.groundY(it.x, it.z)] : null; }})()")
         expect(st and ((st[1] - sx) ** 2 + (st[2] - sz) ** 2) ** 0.5 < 0.4, f'a stone dropped right in front of a boulder ({st})')
         sid, ix, iz, gy = st
