@@ -1,6 +1,8 @@
 # Every check (tools/tests) in GitHub's free cloud: 12 machines at once (4 cores each), one check at a time on each (so
 # its software 3D gets every core and draws enough frames), split by the times in tools/tests/times.json. Runs on every push to main, and to a checks/... branch to check something
 # before it goes to main. Read the results from Claude's computer with python3 tools/tests/ci.py (README.md there).
+# A run never shows as failed (continue-on-error), so GitHub sends Luke no emails (he asked, 6 Dec 2026): each failure
+# is a note on the commit instead, and every machine notes when it has finished, which ci.py reads.
 name: checks
 on:
   push:
@@ -18,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: tools/tests/package-lock.json }
       - run: cd tools/tests && npm ci
-      - run: python3 tools/tests/lint.py
+      - run: python3 tools/tests/lint.py || echo '::error title=Lint failed::lint.py found problems (run it to see them)'
   checks:
     name: checks ${{ matrix.shard }}/12
     runs-on: ubuntu-latest
@@ -36,4 +38,5 @@ jobs:
       - run: pip install playwright==1.63.0
       - run: cd tools/tests && npm ci
       - run: python3 tools/tests/run.py -j 1 --shard ${{ matrix.shard }}/12
+        continue-on-error: true
         env: { CHROME: /usr/bin/google-chrome }

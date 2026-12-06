@@ -30,13 +30,17 @@ while True:
     time.sleep(20)
 
 took = lambda r: (datetime.fromisoformat(r['completed_at'].replace('Z', '+00:00')) - datetime.fromisoformat(r['started_at'].replace('Z', '+00:00'))).total_seconds() / 60
-bad = [r for r in runs if r['conclusion'] != 'success']
-for r in sorted(runs, key=lambda r: r['name']):
-    print(f"{r['name']}: {r['conclusion']} ({took(r):.1f} min)")
-    if r['conclusion'] != 'success':
-        for a in api(f"repos/{REPO}/check-runs/{r['id']}/annotations"):
-            if a.get('annotation_level') == 'failure': print(f"   {a.get('title') or ''}: {a.get('message', '')[:400]}")
+# A run never shows as failed (so GitHub sends no emails): each failure is a note, and each machine notes when it finished.
+bad = []
+for r in sorted(runs, key=lambda r: (len(r['name']), r['name'])):
+    notes = api(f"repos/{REPO}/check-runs/{r['id']}/annotations") if r['conclusion'] == 'success' else []
+    fails = [a for a in notes if a.get('annotation_level') == 'failure' and (a.get('title') or '').startswith(('Check ', 'Lint failed'))]
+    done = r['name'] == 'lint' or any((a.get('title') or '') == 'Checks finished' for a in notes)
+    ok = r['conclusion'] == 'success' and done and not fails
+    if not ok: bad.append(r['name'])
+    print(f"{r['name']}: {'ok' if ok else 'FAILED' if fails else 'did not finish' if r['conclusion'] == 'success' else r['conclusion']} ({took(r):.1f} min)")
+    for a in fails: print(f"   {a.get('title')}: {a.get('message', '')[:400]}")
 start = min(datetime.fromisoformat(r['started_at'].replace('Z', '+00:00')) for r in runs)
 end = max(datetime.fromisoformat(r['completed_at'].replace('Z', '+00:00')) for r in runs)
-print(f"\n{'All passed' if not bad else 'Failed: ' + ', '.join(r['name'] for r in bad)} in {(end - start).total_seconds() / 60:.1f} min")
+print(f"\n{'All passed' if not bad else 'Failed: ' + ', '.join(bad)} in {(end - start).total_seconds() / 60:.1f} min")
 sys.exit(1 if bad else 0)

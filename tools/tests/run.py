@@ -87,5 +87,6 @@ else:
     json.dump(times, open(TIMES, 'w'), indent=0, sort_keys=True)
 
 if len(names) > 1: print(f'\n{len(names)} checks in {(time.time() - T0) / 60:.1f} min')
+if os.environ.get('GITHUB_ACTIONS') and not os.environ.get('CHECK_ONE'): print(f'::notice title=Checks finished::{len(names)} checks, {len(failed)} failed')  # (ci.py: this machine got to the end)
 print('\nAll passed' if not failed else f'\nFailed: {", ".join(failed)}')
 sys.exit(1 if failed else 0)
