@@ -25,7 +25,9 @@ const iconFor = (s) => NEED_ICONS[s.icon] || NEED_ICONS[{ health: 'heart', hunge
 // and it comes back quickly by itself. Below slowBelow your person slows down (slowBy) instead of stopping.
 const COSTS = DATA.energyCosts || {};
 const ENERGY = STATS.find((s) => s.id === 'energy');
-export const slowness = () => (ENERGY && you.stats && you.stats.energy != null && you.stats.energy < (ENERGY.slowBelow || 0) ? ENERGY.slowBy || 1 : 1);
+// how much longer jobs take and how much slower you walk: out of breath, slowBy. settings.checkSpeed (only the checks set
+// it, in tools/tests/lib.py, with the server's copy) makes jobs and walking that many times quicker, so checks wait less
+export const slowness = () => (ENERGY && you.stats && you.stats.energy != null && you.stats.energy < (ENERGY.slowBelow || 0) ? ENERGY.slowBy || 1 : 1) / (SETTINGS.checkSpeed || 1);
 export function spendEnergy(what, amount = 1) {
   const c = (COSTS[what] || 0) * amount;
   if (c && you.stats && you.stats.energy != null) { you.stats.energy = Math.max(0, you.stats.energy - c); }

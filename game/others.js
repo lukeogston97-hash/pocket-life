@@ -217,7 +217,7 @@ export function updateOthers(dt) {
         if (o.path) for (let k = 1; k < o.path.length; k++) left += Math.hypot(o.path[k][0] - o.path[k - 1][0], o.path[k][1] - o.path[k - 1][1]);
         pace = Math.min(o.speed * 2.5, Math.max(o.speed, left / Math.max(0.3, o.due - game.elapsed)));
       }
-      const step = Math.min(d, (o.speed ? pace : Math.max(SETTINGS.walkSpeed * 1.15, d * 3)) * dt);
+      const step = Math.min(d, (o.speed ? pace : Math.max(SETTINGS.walkSpeed * (SETTINGS.checkSpeed || 1) * 1.15, d * 3)) * dt);
       const ux = dx / d, uz = dz / d;
       let nx = m.position.x + ux * step, nz = m.position.z + uz * step;
       // with no route yet, step round rocks, bushes and trees rather than through them
@@ -270,7 +270,7 @@ function sendMove() {
 function heardMove(o, m) {
   const p = o.mesh.position;
   if (Math.hypot(p.x - m.x, p.z - m.z) > 3) { p.x = m.x; p.z = m.z; o.pathKey = null; }
-  if (m.tx != null) Object.assign(o, { tx: m.tx, tz: m.tz, speed: SETTINGS.walkSpeed * (m.sp > 0 && m.sp <= 1 ? m.sp : 1), then: null, act: null });
+  if (m.tx != null) Object.assign(o, { tx: m.tx, tz: m.tz, speed: SETTINGS.walkSpeed * (SETTINGS.checkSpeed || 1) * (m.sp > 0 && m.sp <= 1 ? m.sp : 1), then: null, act: null });
   else Object.assign(o, { tx: m.x, tz: m.z, tr: m.ry, speed: null });
 }
 // speech bubbles: what you say shows over your head for everyone nearby
