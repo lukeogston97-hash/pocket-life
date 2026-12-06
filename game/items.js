@@ -593,6 +593,8 @@ export const RECIPES = (DATA.recipes || []).filter((r) => {
 });
 export const buildItem = (kind) => SHAPES[ITEMS[kind].look.shape](ITEMS[kind].look);
 export const countLabel = (kind, n) => `${n} ${n === 1 ? ITEMS[kind].name : ITEMS[kind].plural}`;
+// "a stick", "an apple": for the words while your person is doing something, and "Needs a stone axe" (0.2.16)
+export const withA = (w) => `${/^[aeiou]/i.test(w) ? 'an' : 'a'} ${w}`;
 export const shadowsOn = (obj) => { obj.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } }); return obj; };
 
 /* ---------- needs (health, hunger, thirst...) and things you can use, from the data ---------- */

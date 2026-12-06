@@ -9,7 +9,7 @@ import { $, buildItem, countLabel, deg, fmt, groupOf, GROUPS, ITEMS, RECIPES } f
 import { disposeMaterials } from './people.js';
 import {
   addToCarry, barRoom, carried, carryNo, drawCarry, drawHeld, drawWeightBar, FULL, hasTool, headTop, invSquares, onBar, player,
-  showGain, showTag, squaresTaken, stackOfKind, takeFromCarry, toolSlots, toolWhy, ui, you,
+  showGain, showTag, squaresTaken, stackOfKind, takeFromCarry, TOO_HEAVY, toolSlots, toolWhy, ui, you,
 } from './you.js';
 import { spendEnergy } from './needs.js';
 import { hideHint, tipDid } from './tips.js';
@@ -366,7 +366,7 @@ export function bagDropAt(s, e, loose) {
   const at = t && t.kind === 'item' ? { x: t.item.x + 0.3, z: t.item.z + 0.3 } : t && t.kind === 'ground' ? { x: t.point.x, z: t.point.z }
     : gh && !['shore', 'use'].includes(t && t.kind) ? { x: gh.point.x, z: gh.point.z } : null;
   if (!at) { say("Can't put it there"); return; } // the pond, a bush
-  if (!loose && game.spareInBag(kind) < 1) { say('Already in your task list'); return; } // every one you carry is already queued to go somewhere
+  if (!loose && game.spareInBag(kind) < 1) { say('Already on your task list'); return; } // every one you carry is already queued to go somewhere
   then({ type: 'drop', kind, n: 1, ...(!loose && it.uses ? { which: s.i } : {}), x: at.x, z: at.z });
 }
 // the bar under the grid: what it is, and what you can do with it (the main thing in green)
@@ -411,7 +411,7 @@ let bagTab = 'bag';
 export function drawBag() {
   you.bar = tidyBar(you.bar, you.carry, ITEMS, toolSlots()); // (in step with what you carry, and the number of spots: a live setting)
   const w = carried(), crafting = bagTab === 'recipes';
-  $('bagWeight').textContent = `${fmt(w)} / ${fmt(SETTINGS.carryCapacity)}`;
+  $('bagWeight').textContent = `${fmt(w)}/${fmt(SETTINGS.carryCapacity)}`; // (written the same as on the Inventory button: 0.2.16)
   drawWeightBar($('bagBar'), w);
   $('bag').classList.toggle('crafting', crafting);
   for (const [id, tab] of [['bagTabBag', 'bag'], ['bagTabRecipes', 'recipes']]) { $(id).classList.toggle('on', bagTab === tab); $(id).setAttribute('aria-pressed', String(bagTab === tab)); }
@@ -610,13 +610,16 @@ function afterMaking(r) {
   Object.assign(you, was);
   return out;
 }
-// why a recipe can't be made right now ('' if it can): things missing, too heavy, no square for it, or not by what it needs
+// what you'd still need to carry for a recipe: [[kind, n]] (its keeps too, like the sharp stone)
+const stillNeed = (r) => Object.entries(recipeWants(r)).map(([k, n]) => [k, n - (you.carry[k] || 0)]).filter(([, n]) => n > 0);
+// why a recipe can't be made right now ('' if it can): things missing, too heavy, no square for it, or not by what it needs.
+// Things missing say which, the same as the craft mat: "Still need 1 raw fish" (0.2.16: the Cook menu said "Need more")
 export function cantMake(r) {
-  if (!hasAll(r)) return 'Need more';
+  if (!hasAll(r)) return `Still need ${listWords(stillNeed(r))}`;
   const off = Object.keys(r.keeps || {}).find((k) => ITEMS[k].uses && !hasTool(k)); // a tool it keeps is used: it has to be on the tool bar (0.2.4)
   if (off) return toolWhy(off);
   const a = afterMaking(r);
-  if (a.w > SETTINGS.carryCapacity) return 'Too heavy';
+  if (a.w > SETTINGS.carryCapacity) return TOO_HEAVY;
   if (a.sq > invSquares() && a.sq > a.sq0) return FULL; // (0.2.1: someone over already can still make what fits)
   if (r.near && !game.stationNear(r.near)) return 'Not here';
   return '';
@@ -671,7 +674,7 @@ function drawMat() {
   else if (r) { // all there: what it makes, made before or not (no mystery: Luke, 0.1.10)
     const cant = cantMake(r);
     pic = madeBy(r); name = recipeName(r);
-    why = cant === 'Too heavy' ? 'Too heavy to carry' : cant === FULL || /^Equip /.test(cant) ? cant : r.about || '';
+    why = cant === TOO_HEAVY || cant === FULL || /^Equip /.test(cant) ? cant : r.about || '';
     go = !cant; state = 'match';
   } else if (goal) { // the things it takes, and what's still missing; made at a station: where (the mat can't make it)
     pic = madeBy(goal); name = recipeName(goal); state = 'goal';
@@ -685,7 +688,7 @@ function drawMat() {
     .map((b) => { const li = document.createElement('li'); li.appendChild(b); return li; });
   $('matList').replaceChildren(...tiles);
   $('matEmpty').hidden = tiles.length > 0;
-  $('matEmpty').textContent = `Tap a recipe to put its things here${(you.found || []).length ? '' : '. Try a sharp stone first'}`; // (a tip until you first make something)
+  $('matEmpty').textContent = (you.found || []).length ? 'Tap a recipe to put its things here' : 'Tap a recipe to put its things here. Try a sharp stone first.'; // (a tip until you first make something; two sentences end with a full stop)
   $('matSpot').classList.toggle('match', state === 'match' || state === 'new');
   const out = $('matPic');
   out.className = `mat-pic${state ? ` ${state}` : ''}`;
@@ -797,7 +800,7 @@ function drawFound() {
     $('foundChips').replaceChildren(chip('All', null, all.length), ...groups.map((g) => chip(g, g, all.filter((r) => recipeGroup(r) === g).length))); // (they wrap onto more lines: Luke, 6 Dec 2026)
   } else $('foundChips').replaceChildren();
   $('foundMore').hidden = !grey; // (nothing greyed out: nothing to explain)
-  $('foundMore').textContent = "Greyed out means you don't have everything for it yet. Tap one to see what it needs";
+  $('foundMore').textContent = "Greyed out means you don't have everything for it yet. Tap one to see what it needs.";
   // the list is three rows tall and scrolls (Luke, 6 Dec 2026): a new button or search starts it at the top, while a change
   // in what you carry keeps your place
   const which = JSON.stringify([foundGroup, q]);

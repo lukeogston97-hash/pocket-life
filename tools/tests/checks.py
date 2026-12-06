@@ -1037,7 +1037,7 @@ async def bagdrag():
         near = "(() => { const p = __pl.player.position; let best = 99, at = null; for (const v of __pl.itemViews.values()) { const d = Math.hypot(v.position.x - %s, v.position.z - %s); if (d < best) { best = d; at = [v.position.x, v.position.z]; } } return [best, at]; })()"
         await drag('stick', await a.evaluate(f"({scr})([{tgt[0]}, 0, {tgt[1]}])"))
         g = await a.evaluate('__pl.dropGhosts.size'); listed = await a.evaluate("document.getElementById('queueNow').textContent")
-        expect(g == 1 and listed == 'Putting down', f'the drop is a task with a see-through copy where it will land ({g} copies, "{listed}")')
+        expect(g == 1 and listed == 'Dropping 1 stick', f'the drop is a task with a see-through copy where it will land ({g} copies, "{listed}")')
         nums = await a.evaluate("[...document.querySelectorAll('.qnum')].map((e) => e.textContent).join()")
         expect(nums == '1', f'a lone task keeps its number ({nums!r})')
         await idle(a, 60); await a.wait_for_timeout(800)
@@ -1069,7 +1069,7 @@ async def tool_bar():
           head: !!document.querySelector('#bag > .bag-head #bagHeadWeight:not([hidden])') }))()""")
         expect(look['spots'] == 7 and look['bar'] == ['knife'] + ['stone-axe'] * 6 and sorted(look['bag']) == ['stick', 'stone-axe'],
                f'7 spots: the knife and 6 axes on the bar, the 7th axe in the inventory ({look})')
-        expect(look['weight'] == '8 / 60' and look['head'], f'the weight is in the header and only counts the inventory: 2 sticks and 1 axe ({look["weight"]})')
+        expect(look['weight'] == '8/60' and look['head'], f'the weight is in the header and only counts the inventory: 2 sticks and 1 axe ({look["weight"]})')
         # a full bar: Equip says so and nothing moves
         await a.click('#bagList .bag-tile[data-kind="stone-axe"]'); await a.wait_for_timeout(200)
         btn = await a.evaluate("(() => { const b = document.querySelector('#bagInfo button.go'); return b ? b.textContent : ''; })()")
@@ -1084,7 +1084,7 @@ async def tool_bar():
             await a.mouse.move(b2['x'] + b2['width'] / 2, b2['y'] + b2['height'] / 2, steps=10); await a.mouse.up(); await a.wait_for_timeout(900)
         await drag('#bagList .bag-tile[data-kind="stone-axe"]', '#toolBar .bag-tile[data-kind="knife"]')
         st = await a.evaluate("[__pl.you.bar, __pl.you.carry.knife, document.getElementById('bagWeight').textContent]")
-        expect(st[0] == {'stone-axe': 7} and st[1] == 1 and st[2] == '6 / 60', f'dropped onto the knife: they swap, the knife is in the inventory now ({st})')
+        expect(st[0] == {'stone-axe': 7} and st[1] == 1 and st[2] == '6/60', f'dropped onto the knife: they swap, the knife is in the inventory now ({st})')
         # unequip an axe from its info bar, then equip the knife (there's room now)
         await a.click('#toolBar .bag-tile[data-kind="stone-axe"]'); await a.wait_for_timeout(200)
         un = await a.evaluate("[...document.querySelectorAll('#bagInfo button')].map((b) => b.textContent)")
@@ -1145,7 +1145,7 @@ async def fishing():
     async with world({'sources': srv}, FISHKIT=1) as W:
         a = await W.page('fishA', data={'sources': src, 'recipes': recipes}); await join(a)
         acts = await a.evaluate("__pl.menuActions({ kind: 'use', task: { type: 'use', source: 'pond', water: true }, name: 'Pond' }).map((x) => x.label + (x.disabled ? '!' : ''))")
-        expect(acts == ['Drink', 'Fish', 'Walk here'], f'the pond menu has Fish when you carry a spear ({acts})')
+        expect(acts == ['Drink', 'Fish', 'Inspect', 'Walk here'], f'the pond menu has Fish when you carry a spear, then Inspect and Walk here ({acts})')
         # a campfire by the start, built and lit
         await a.click('#bagBtn'); await a.wait_for_timeout(400)
         await a.click('#bagList .bag-tile[data-kind="campfire"]'); await a.wait_for_timeout(200)
@@ -2333,7 +2333,7 @@ async def farming():
     """Farming (0.1.18): Dig farm field on the ground's tap menu (with the stone hoe, only in your own camp), digging two
     at once side by side, walking over fields and through bushes, nothing near the camp left in the air, the field with
     no grass through it, planting berry seeds, the crop growing (a sprout, a young bush, then grown with berries),
-    picking it with the knife (2 at once), the other phone seeing each step, the admin's Grow now, and Flatten field."""
+    picking it with the knife (2 at once), the other phone seeing each step, the admin's Grow now, and Flatten farm field."""
     kit = {'campfire': 1, 'stick': 6, 'stone-hoe': 1, 'berry-seeds': 2, 'knife': 1}
     send = "(m) => window.__sock.send(JSON.stringify(m))"
     FIELD = "[...__pl.placed.values()].find((t) => t.kind === 'field')"
@@ -2393,17 +2393,17 @@ async def farming():
         b = await W.page('farmB'); await join(b); await b.wait_for_timeout(800)
         expect(await b.evaluate(f"!!{FIELD}"), 'the other phone sees the field')
         their = await b.evaluate(f"(() => {{ const t = {FIELD}; return [__pl.digActions({{ x: t.x, z: t.z }}).map((x) => x.note), __pl.menuActions({{ kind: 'placed', th: t, name: '' }}).map((x) => x.label)]; }})()")
-        expect(their[0] == [] and 'Plant berry seeds' not in their[1] and 'Flatten field' not in their[1], f"someone else can't dig, plant or flatten in the camp ({their})")
+        expect(their[0] == [] and 'Plant berry seeds' not in their[1] and 'Flatten farm field' not in their[1], f"someone else can't dig, plant or flatten in the camp ({their})")
         # planting: a sprout
         acts = await a.evaluate(f"__pl.fieldActions({FIELD}).map((x) => [x.label, x.note || '', !!x.disabled])")
-        expect([x[0] for x in acts] == ['Plant berry seeds', 'Flatten field', 'Inspect', 'Walk here'] and acts[1][1] == '4 s', f'its tap menu: Plant berry seeds, Flatten field ({acts})')
+        expect([x[0] for x in acts] == ['Plant berry seeds', 'Flatten farm field', 'Inspect', 'Walk here'] and acts[1][1] == '4 s', f'its tap menu: Plant berry seeds, Flatten farm field ({acts})')
         await a.evaluate(f"__pl.queueTask({{ type: 'plant', id: {fid2}, seed: 'berry-seeds' }})"); await idle(a, 40); await a.wait_for_timeout(1200)
         crop = await a.evaluate(f"(() => {{ const t = {FIELD}, c = t.view.userData.parts.cropParts; return [t.crop && t.crop.kind, __pl.you.carry['berry-seeds'], !!c && c.sprout.visible, !!c && c.bush.visible, __pl.placedName(t), __pl.fieldState(t)]; }})()")
         expect(crop[0] == 'berry-bush' and crop[1] == 1 and crop[2] and not crop[3], f'planted: a sprout, and one packet of seeds left ({crop})')
-        expect(crop[4] == 'Farm field · berry bush' and crop[5].startswith('Berry bush sprout · grown in '), f'named for what grows on it ({crop[4]}; {crop[5]})')
+        expect(crop[4] == 'Farm field · berry bush' and crop[5].startswith('Berry bush sprout · ready in '), f'named for what grows on it ({crop[4]}; {crop[5]})')
         expect(await b.evaluate(f"(() => {{ const t = {FIELD}; return !!t.crop && t.view.userData.parts.cropParts.sprout.visible; }})()"), 'the other phone sees the sprout')
         menu = await a.evaluate(f"__pl.fieldActions({FIELD}).map((x) => [x.label, x.note || '', !!x.disabled])")
-        expect(menu[0][0].startswith('Grown in ') and menu[0][2] and menu[1] == ['Flatten field', 'The berry bush is lost', False], f'while it grows: how long, and Flatten warns ({menu})')
+        expect(menu[0][0] == 'Pick berries' and menu[0][1].startswith('Ready in ') and menu[0][2] and menu[1] == ['Flatten farm field', 'The berry bush is lost', False], f'while it grows: Pick berries greyed with when, and Flatten warns ({menu})')
         await shot(a, 'farming_sprout')
         # half grown (on this phone only, to see it): a young bush, smaller than a grown one
         young = await a.evaluate(f"""(() => {{ const t = {FIELD}, at = t.crop.at, g = __pl.CROPS[t.crop.kind].growMs; t.crop.at = Date.now() - g * 0.6; __pl.drawCrop(t);
@@ -2422,9 +2422,9 @@ async def farming():
         got = await a.evaluate(f"[__pl.you.carry.berry || 0, __pl.cropBerriesNow({FIELD}), __pl.you.wear.knife[0]]")
         expect(got[0] == 2 and got[1] == 3, f'picked 2 berries with the knife, 3 left ({got})')
         expect(await b.evaluate(f"__pl.cropBerriesNow({FIELD})") == 3, 'the other phone sees 3 left')
-        # Flatten field: gone, crop and all, for both phones
+        # Flatten farm field: gone, crop and all, for both phones
         await a.evaluate(f"__pl.queueTask({{ type: 'flatten', id: {fid2} }})"); await idle(a, 40); await a.wait_for_timeout(1500)
-        expect(await a.evaluate(f"!{FIELD}") and await b.evaluate(f"!{FIELD}"), 'Flatten field: it is gone for both phones')
+        expect(await a.evaluate(f"!{FIELD}") and await b.evaluate(f"!{FIELD}"), 'Flatten farm field: it is gone for both phones')
         expect(await a.evaluate("__pl.you.wear['stone-hoe'][0]") == 27, 'flattening took a use of the hoe too')
         expect(not W.errors, f'no errors {W.errors[:3]}')
 
@@ -2454,7 +2454,8 @@ async def wild():
         got = await a.evaluate(f"[{AT}.state, __pl.world.items.filter((it) => it.kind === 'apple').length, __pl.applesOn(__pl.wildTree)]")
         expect(got == ['stump', 3, 0], f'chopped: a stump, and its 3 apples on the ground ({got})')
         menu = await a.evaluate(f"__pl.menuActions({{ kind: 'stump', idx: __pl.wildTree, name: 'Tree stump', x: {AT}.x, z: {AT}.z }}).map((x) => [x.label, x.note || '', !!x.disabled])")
-        expect(menu[0] == ['Dig up stump', 'Only in your camp', True] and menu[1][0].startswith('Grows back in'), f'out in the wild: Dig up stump, Only in your camp ({menu})')
+        expect(menu[0] == ['Clear stump', 'Only in your camp', True] and menu[1][0] == 'Chop tree' and menu[1][1].startswith('Ready in ') and menu[1][2] and menu[-2:] == [['Inspect', '', False], ['Walk here', '', False]],
+               f'out in the wild: Clear stump, Only in your camp, then Chop tree greyed with when, Inspect and Walk here ({menu})')
         # a camp next to a plain bush, away from the pond
         spot = await a.evaluate("""(() => { const p = __pl.POND;
           for (const [i, b] of __pl.wildBushes.entries()) { if (Math.hypot(b.x - p.x, b.z - p.z) < 30 || Math.abs(b.x) > 40 || Math.abs(b.z) > 40) continue;
@@ -2470,10 +2471,10 @@ async def wild():
         expect(await a.evaluate(f"__pl.claimMine(__pl.placed.get({fid}))"), 'a lit campfire: their camp')
         SH = f"__pl.wildBushes[{spot[0]}]"
         menu = await a.evaluate(f"__pl.menuActions({{ kind: 'shrub', idx: {spot[0]}, name: 'Bush', x: {SH}.x, z: {SH}.z }}).map((x) => [x.label, x.note || '', !!x.disabled])")
-        expect(menu[0] == ['Dig up bush', '8 s', False], f'a plain bush in their camp: Dig up bush ({menu})')
+        expect(menu[0] == ['Clear bush', '8 s', False], f'a plain bush in their camp: Clear bush ({menu})')
         far = await a.evaluate(f"""(() => {{ const f = __pl.placed.get({fid}), i = __pl.wildBushes.findIndex((b) => Math.hypot(b.x - f.x, b.z - f.z) > 14); const b = __pl.wildBushes[i];
           return __pl.menuActions({{ kind: 'shrub', idx: i, name: 'Bush', x: b.x, z: b.z }}).map((x) => [x.label, x.note || '', !!x.disabled]); }})()""")
-        expect(far[0] == ['Dig up bush', 'Only in your camp', True], f'one out in the wild: Only in your camp ({far})')
+        expect(far[0] == ['Clear bush', 'Only in your camp', True], f'one out in the wild: Only in your camp ({far})')
         b = await W.page('wildB'); await join(b); await b.wait_for_timeout(800)
         await a.evaluate(f"__pl.queueTask({{ type: 'clear', what: 'shrub', idx: {spot[0]}, x: {SH}.x, z: {SH}.z }})"); await idle(a, 60); await a.wait_for_timeout(1500)
         got = await a.evaluate(f"[!!{SH}.cleared, __pl.world.items.filter((it) => it.kind === 'stick' && Math.hypot(it.x - {SH}.x, it.z - {SH}.z) < 2).length, !__pl.spots.get(__pl.spotKey({SH}.x, {SH}.z)) || !__pl.spots.get(__pl.spotKey({SH}.x, {SH}.z)).some((v, k) => k % 4 === 0 && Math.abs(v - {SH}.x) < 0.01)]")
@@ -2488,7 +2489,7 @@ async def wild():
         expect(acts[0] == ['Plant apple seeds', '3 s', False], f'a field: Plant apple seeds ({acts})')
         await a.evaluate(f"__pl.queueTask({{ type: 'plant', id: {FIELD}.id, seed: 'apple-seeds' }})"); await idle(a, 40); await a.wait_for_timeout(1200)
         crop = await a.evaluate(f"(() => {{ const t = {FIELD}, c = t.view.userData.parts.cropParts; return [t.crop && t.crop.kind, !!c && c.sprout.visible, !!c && !!c.tree && c.tree.visible, __pl.fieldState(t)]; }})()")
-        expect(crop[0] == 'apple-tree' and crop[1] and not crop[2] and crop[3].startswith('Apple tree sprout · grown in '), f'planted: an apple tree sprout ({crop})')
+        expect(crop[0] == 'apple-tree' and crop[1] and not crop[2] and crop[3].startswith('Apple tree sprout · ready in '), f'planted: an apple tree sprout ({crop})')
         near = await a.evaluate(f"(() => {{ const t = {FIELD}; return [__pl.cantPlaceAt(t.x + 1, t.z + 1, 'field'), __pl.cantPlaceAt(t.x + 2, t.z, 'field')]; }})()")
         expect(near[0] == 'Too close to the apple tree' and near[1] != 'Too close to the apple tree', f'nothing can go in the squares round it ({near})')
         adm = await W.page('wildAdmin'); await open_admin(adm)
@@ -2501,17 +2502,17 @@ async def wild():
         await shot(a, 'wild_planted_tree')
         await a.evaluate(f"__pl.queueTask({{ type: 'treeCrop', id: {FIELD}.id, do: 'chop' }})"); await idle(a, 90); await a.wait_for_timeout(1500)
         got = await a.evaluate(f"(() => {{ const t = {FIELD}, c = t.view.userData.parts.cropParts; return [c.stump.visible, c.tree.visible, __pl.fieldState(t), __pl.fieldActions(t).map((x) => [x.label, x.note || '', !!x.disabled])]; }})()")
-        expect(got[0] and not got[1] and got[2].startswith('Apple tree stump · grows back in') and got[3][0] == ['Dig up stump', '10 s', False], f'chopped: its stump, which can be dug up in the camp ({got})')
+        expect(got[0] and not got[1] and got[2].startswith('Apple tree stump · grows back in') and got[3][0] == ['Clear stump', '10 s', False] and got[3][1][0] == 'Chop tree' and got[3][1][1].startswith('Ready in ') and got[3][1][2], f'chopped: its stump, which can be cleared in the camp, and Chop tree greyed with when ({got})')
         await a.evaluate(f"__pl.queueTask({{ type: 'treeCrop', id: {FIELD}.id, do: 'dig' }})"); await idle(a, 90); await a.wait_for_timeout(1500)
         got = await a.evaluate(f"(() => {{ const t = {FIELD}; return [!t.crop, !__pl.solidAt(t.x, t.z), __pl.fieldState(t)]; }})()")
-        expect(got[0] and got[1] and got[2] == 'Dug and ready for seeds', f'its stump dug up: the field is empty again and walked over ({got})')
+        expect(got[0] and got[1] and got[2] == 'Farm field · dug and ready for seeds', f'its stump cleared: the field is empty again and walked over ({got})')
         # a young tree (the wild growing one back) is drawn small, growing up
         young = await a.evaluate(f"""(() => {{ const i = __pl.trees.findIndex((t, k) => t.state === 'tree' && Math.hypot(t.x - __pl.player.position.x, t.z - __pl.player.position.z) < 12);
           const t = __pl.trees[i], p = t.parts[0], m4 = new __pl.THREE.Matrix4(), size = () => {{ p.full.getMatrixAt(p.idx, m4); return new __pl.THREE.Vector3().setFromMatrixScale(m4).y; }};
           const full = size(); __pl.setTreeState(i, 'young', Date.now() - 3600000); const small = size();
-          const menu = __pl.menuActions({{ kind: 'tree', idx: i, young: true, name: 'Young tree', x: t.x, z: t.z }}).map((x) => [x.label, !!x.disabled]);
+          const menu = __pl.menuActions({{ kind: 'tree', idx: i, young: true, name: 'Young tree', x: t.x, z: t.z }}).map((x) => [x.label, !!x.disabled, x.note || '']);
           return [i, full, small, menu]; }})()""")
-        expect(young[2] < young[1] * 0.4 and young[3][0][0].startswith('Grown in ') and young[3][0][1], f'a young tree is drawn small, and says when it will be grown ({young})')
+        expect(young[2] < young[1] * 0.4 and young[3][0][0] == 'Chop tree' and young[3][0][1] and young[3][0][2].startswith('Ready in '), f'a young tree is drawn small, and Chop tree, greyed, says when it will be ready ({young})')
         await shot(a, 'wild_young_tree')
         await a.evaluate(f"__pl.setTreeState({young[0]}, 'tree')")
         expect(not W.errors, f'no errors {W.errors[:3]}')
@@ -2629,7 +2630,7 @@ async def storage():
         if await a.evaluate("!!document.querySelector('#foundChips:not([hidden]) .craft-chip')"): await a.click('#foundChips .craft-chip')
         await a.click('#foundList .found-row[data-recipe="plank"]'); await a.wait_for_timeout(400)
         mat = await a.evaluate("[document.getElementById('matWhy').textContent, document.getElementById('matMake').disabled, [...document.querySelectorAll('#foundList .found-row[data-recipe=\"plank\"] .need-chip')].map((c) => c.textContent)]")
-        expect(mat[0] == 'Equip your stone axe first' and mat[1] and 'Stone axe (1 use)' in mat[2], f'the axe only in the inventory: Equip your stone axe first, Make off, and its chip says 1 use ({mat})')
+        expect(mat[0] == 'Equip your stone axe' and mat[1] and 'Stone axe (1 use)' in mat[2], f'the axe only in the inventory: Equip your stone axe, Make off, and its chip says 1 use ({mat})')
         await a.click('#bagClose')
         await a.evaluate(f"({send})({{ t: 'equip', kind: 'stone-axe' }})"); await a.wait_for_timeout(800)
         said = await mat_make(a, [('log', 1), ('stone-axe', 1)])
@@ -2797,7 +2798,7 @@ async def task_list():
                f'folded to one line: Now 1. and +4 ({await text(a, "#queueCount")!r})')
         await a.click('#queueNowRow'); await a.wait_for_timeout(300)
         rows = await a.evaluate("[...document.querySelectorAll('#queueList li')].map((li) => li.textContent.replace('\\u00d7', '').trim())")
-        expect(await shown(a, '#queueMore') and rows == ['2.Walk there', '3.Walk there'] and await text(a, '#queueAll') == '+2 more' and await shown(a, '#queueStop'),
+        expect(await shown(a, '#queueMore') and rows == ['2.Walk here', '3.Walk here'] and await text(a, '#queueAll') == '+2 more' and await shown(a, '#queueStop'),
                f'tap it: the next 2, numbered 2 and 3, then +2 more and Stop all ({rows})')
         await a.click('#queueAll'); await a.wait_for_timeout(300)
         n = await a.evaluate("document.querySelectorAll('#queueList li').length")
@@ -2905,13 +2906,13 @@ async def grass_field():
         young = await a.evaluate(f"__pl.fieldState({G})")
         await a.wait_for_timeout(16000)
         acts = await a.evaluate(f"__pl.menuActions({{ kind: 'placed', th: {G}, name: '' }}).map((x) => [x.label, x.note || '', !!x.disabled])")
-        expect(acts[0][0] == 'Cut grass' and not acts[0][2] and acts[1] == ['Gather seeds', '3 s', False] and __import__('re').match(r'5 s · faster with a ', acts[0][1]), f'grown ({young} before): Cut grass and Gather seeds ({acts})')
+        expect(acts[0][0] == 'Cut grass' and not acts[0][2] and acts[1] == ['Gather seeds', '3 s', False] and acts[0][1] == '5 s', f'grown ({young} before): Cut grass (5 s) and Gather seeds ({acts})')
         look = await a.evaluate(f"(() => {{ const c = {G}.view.userData.parts.cropParts; return [!!c.grass, c.grass.scale.y, c.heads.visible, c.bush.visible, c.sprout.visible]; }})()")
         expect(look == [True, 1, True, False, False], f'drawn as tall grass with seed heads, no bush ({look})')
         await shot(a, 'grass_field_grown')
         await a.evaluate(f"__pl.queueTask({{ type: 'harvest', id: {gid} }})"); await idle(a, 40); await a.wait_for_timeout(1500)
         cut = await a.evaluate(f"(() => {{ const c = {G}.view.userData.parts.cropParts; return [__pl.you.carry.twine || 0, c.grass.scale.y, c.heads.visible, __pl.fieldState({G})]; }})()")
-        expect(cut[0] == 1 and cut[1] < 0.3 and not cut[2] and cut[3].startswith('Tall grass · grows back in'), f'Cut grass: +1 twine, stubble with no seed heads ({cut})')
+        expect(cut[0] == 1 and cut[1] < 0.3 and not cut[2] and cut[3].startswith('Tall grass · ready to cut in'), f'Cut grass: +1 twine, stubble with no seed heads ({cut})')
         expect(not W.errors, f'no errors ({W.errors[:3]})')
 
 
@@ -3113,7 +3114,36 @@ async def quick_make():
         expect(not W.errors, f'no errors {W.errors[:3]}')
 
 
-CHECKS = {'layout': layout, 'flat_rows': flat_rows, 'smoke': smoke, 'menu': menu, 'line': line, 'walking': walking, 'grass_and_tools': grass_and_tools, 'collapse': collapse, 'screens': screens, 'new_home': new_home, 'strolling': strolling, 'tasks_away': tasks_away, 'regions': regions, 'pond': pond, 'campfire': campfire, 'mining': mining, 'admin_tools': admin_tools, 'reset_all': reset_all, 'restore': restore, 'claims': claims, 'societies': societies, 'guards': guards, 'maintenance': maintenance, 'reconnect': reconnect, 'errors': errors, 'crowd': crowd, 'fishing': fishing, 'bagdrag': bagdrag, 'task_list': task_list, 'tool_bar': tool_bar, 'glow': glow, 'admin_login': admin_login, 'admin_people': admin_people, 'admin_mode': admin_mode, 'admin_taps': admin_taps, 'live_items_game': live_items_game, 'craft_mat': craft_mat, 'admin_items': admin_items, 'admin_follow': admin_follow, 'admin_extras': admin_extras, 'admin_phone': admin_phone, 'loading': loading, 'sideways': sideways, 'menu_rest': menu_rest, 'tips': tips, 'placed_kinds': placed_kinds, 'parts_look': parts_look, 'ore_vein': ore_vein, 'stress': stress, 'placing_grid': placing_grid, 'farming': farming, 'leaving': leaving, 'squares': squares, 'storage': storage, 'shelter': shelter, 'wild': wild, 'grass_field': grass_field, 'recipes_list': recipes_list, 'camera_back': camera_back, 'tap_accuracy': tap_accuracy, 'quick_make': quick_make, 'server_tests': server_tests}
+async def inspect():
+    """Every thing's tap menu ends with Inspect and Walk here (Luke, 0.2.16), and Inspect says what it is and how it's doing over
+    it: a tree, a rock, a boulder, a berry bush, tall grass, the pond and something on the ground. Waiting is said one way: an
+    empty bush keeps Pick berries, greyed, with "Ready in"."""
+    async with world(TESTKIT=1) as W:
+        a = await W.page('inspectA'); await join(a)
+        targets = await a.evaluate("""(() => { const P = __pl, out = {};
+          const ti = P.trees.findIndex((t) => t.state === 'tree' && !P.isApple(P.trees.indexOf(t))); const t = P.trees[ti];
+          out.tree = { kind: 'tree', idx: ti, name: t.pine ? 'Pine tree' : 'Tree', x: t.x, z: t.z };
+          const ri = P.rocks.findIndex((r) => r.state === 'whole' && !r.boulder), r = P.rocks[ri]; out.rock = { kind: 'rock', idx: ri, name: 'Rock', x: r.x, z: r.z };
+          const bi = P.rocks.findIndex((r) => r.state === 'whole' && r.boulder), bo = P.rocks[bi]; out.boulder = { kind: 'rock', idx: bi, name: 'Boulder', x: bo.x, z: bo.z };
+          const b = P.berryBushes[0]; out.bush = { kind: 'use', task: { type: 'use', source: b.userData.source, bush: 0, x: b.position.x, z: b.position.z, stop: 0.9 }, name: 'Berry bush' };
+          const c = P.plants.tallGrass.clumps.find((c) => !c.cleared); out.grass = { kind: 'plant', plant: 'tallGrass', i: c.i, x: c.x, z: c.z, name: 'Tall grass' };
+          out.pond = { kind: 'use', task: { type: 'use', source: 'pond', water: true }, name: 'Pond' };
+          const it = [...P.world.items].find((i) => i.kind === 'stick'); out.stick = { kind: 'item', item: it, name: 'Stick' };
+          window.__targets = out; return Object.keys(out); })()""")
+        for k in targets:
+            got = await a.evaluate(f"""(() => {{ const acts = __pl.menuActions(window.__targets.{k});
+              const look = acts.find((x) => x.label === 'Inspect'); if (look) look.run();
+              const tag = document.querySelector('#labels .tag3d.inspect');
+              return [acts.slice(-2).map((x) => x.label + (x.foot ? '_' : '')), tag ? tag.textContent : '']; }})()""")
+            name = {'tree': ('Tree', 'Pine tree'), 'rock': ('Rock',), 'boulder': ('Boulder',), 'bush': ('Berry bush',), 'grass': ('Tall grass',), 'pond': ('Pond',), 'stick': ('Stick',)}[k]
+            expect(got[0] == ['Inspect_', 'Walk here_'] and got[1].startswith(tuple(f'{n} · ' for n in name)), f'{k}: Inspect and Walk here along the bottom, and Inspect says "{got[1]}"')
+        empty = await a.evaluate("""(() => { const b = __pl.berryBushes[0]; b.userData.count = 0; b.userData.growFrom = Date.now();
+          const m = __pl.menuActions(window.__targets.bush)[0]; return [m.label, m.note || '', !!m.disabled]; })()""")
+        expect(empty[0] == 'Pick berries' and empty[1].startswith('Ready in ') and empty[2], f'an empty bush keeps Pick berries, greyed, with Ready in ({empty})')
+        expect(not W.errors, f'no errors {W.errors[:3]}')
+
+
+CHECKS = {'layout': layout, 'flat_rows': flat_rows, 'smoke': smoke, 'menu': menu, 'line': line, 'walking': walking, 'grass_and_tools': grass_and_tools, 'collapse': collapse, 'screens': screens, 'new_home': new_home, 'strolling': strolling, 'tasks_away': tasks_away, 'regions': regions, 'pond': pond, 'campfire': campfire, 'mining': mining, 'admin_tools': admin_tools, 'reset_all': reset_all, 'restore': restore, 'claims': claims, 'societies': societies, 'guards': guards, 'maintenance': maintenance, 'reconnect': reconnect, 'errors': errors, 'crowd': crowd, 'fishing': fishing, 'bagdrag': bagdrag, 'task_list': task_list, 'tool_bar': tool_bar, 'glow': glow, 'admin_login': admin_login, 'admin_people': admin_people, 'admin_mode': admin_mode, 'admin_taps': admin_taps, 'live_items_game': live_items_game, 'craft_mat': craft_mat, 'admin_items': admin_items, 'admin_follow': admin_follow, 'admin_extras': admin_extras, 'admin_phone': admin_phone, 'loading': loading, 'sideways': sideways, 'menu_rest': menu_rest, 'tips': tips, 'placed_kinds': placed_kinds, 'parts_look': parts_look, 'ore_vein': ore_vein, 'stress': stress, 'placing_grid': placing_grid, 'farming': farming, 'leaving': leaving, 'squares': squares, 'storage': storage, 'shelter': shelter, 'wild': wild, 'grass_field': grass_field, 'recipes_list': recipes_list, 'camera_back': camera_back, 'tap_accuracy': tap_accuracy, 'quick_make': quick_make, 'server_tests': server_tests, 'inspect': inspect}
 
 # shortcuts: `run.py quick` for small changes
 GROUPS = {'quick': ['layout', 'smoke']}

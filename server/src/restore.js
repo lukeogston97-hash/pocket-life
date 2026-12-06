@@ -30,7 +30,7 @@ export const restoreMethods = {
       undo = await this.ctx.storage.onNextSessionRestoreBookmark(mark); // takes effect when the world restarts
     } catch (err) { // (nothing was changed)
       await this.noteError('restoring the world', err);
-      return done("Couldn't restore, nothing changed. The Inbox has the details");
+      return done("Couldn't restore, nothing changed. The Inbox has the details.");
     }
     this.restoring = true; // from now on nothing else is done (it would be lost anyway): index.js
     reply({ t: 'adminRestore', ...(undoing ? { undone: true } : { undo, to, at: now }) });

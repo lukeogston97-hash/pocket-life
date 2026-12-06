@@ -5,7 +5,7 @@ import { bagWeight, barUsed, squaresUsed, stackOf } from './rules.js';
 import { app, camera, clamp01, DATA, labelsEl, scene, SETTINGS, V } from './core.js';
 import { groundY } from './land.js';
 import { interactive } from './nature.js';
-import { $, buildItem, fmt, ITEMS, shadowsOn } from './items.js';
+import { $, buildItem, fmt, ITEMS, shadowsOn, withA } from './items.js';
 import { disposeMaterials, makePerson, setArm } from './people.js';
 // shared for files further down game/main.js, and the variables other files change (game/links.js)
 share({
@@ -44,6 +44,7 @@ export const invSquares = () => Math.max(1, Math.floor(Number(SETTINGS.inventory
 export const stackOfKind = (kind) => stackOf(ITEMS[kind], SETTINGS.stackSize);
 export const squaresTaken = (carry = you.carry, bar = you.bar) => squaresUsed(carry, bar, ITEMS, SETTINGS.stackSize);
 export const FULL = 'Your inventory is full';
+export const TOO_HEAVY = 'Too heavy to carry'; // (the one way to say it, 0.2.16: it was "Too heavy" in some places)
 // why these can't go in your inventory now ('' if they can): gives { kind: n }. Too heavy, or no square for them. A tool goes
 // on the tool bar while there's room (no weight, no square). planned: weight already promised to tasks on your list.
 // Someone over the squares already (from before 0.2.1) can still top up a stack. The server does the same (needs.js carryNo).
@@ -59,13 +60,14 @@ export function carryNo(gives, planned = 0) {
     carry[k] = (carry[k] || 0) + n;
     if (up) bar[k] = (bar[k] || 0) + up;
   }
-  if (w > SETTINGS.carryCapacity + 1e-6) return 'Too heavy';
+  if (w > SETTINGS.carryCapacity + 1e-6) return TOO_HEAVY;
   const after = squaresTaken(carry, bar);
   return after > invSquares() && after > squaresTaken() ? FULL : '';
 }
-// a task needs a tool that isn't on your tool bar: what to say (in your inventory: equip it; else you need one)
-export const toolNeed = (kind) => (you.carry[kind] > 0 ? `Equip your ${ITEMS[kind].name.toLowerCase()}` : `Needs a ${ITEMS[kind].name.toLowerCase()}`);
-export const toolWhy = (kind) => (you.carry[kind] > 0 ? `Equip your ${ITEMS[kind].name.toLowerCase()} first` : `You need a ${ITEMS[kind].name.toLowerCase()}`);
+// a task needs a tool that isn't on your tool bar: what to say (in your inventory: equip it; else you need one). The same
+// two lines everywhere, in tap menus, tags and the craft mat, and from the server (0.2.16: it was said five ways)
+export const toolNeed = (kind) => (you.carry[kind] > 0 ? `Equip your ${ITEMS[kind].name.toLowerCase()}` : `Needs ${withA(ITEMS[kind].name.toLowerCase())}`);
+export const toolWhy = toolNeed;
 export function addToCarry(kind, n = 1, uses) {
   const it = ITEMS[kind];
   if (it && it.uses) { // the bar's come first in the tool's wear list
@@ -176,6 +178,12 @@ export function removeLabel(L) {
 export function showTag(text, pos, gap = 10, ttl = 2.2) {
   removeLabel(tagLabel);
   tagLabel = addLabel({ cls: 'tag3d', text, anchor: pos.clone(), ttl, gap });
+}
+// Inspect, on every tap menu (0.2.16): what it is and how it's doing, like "Berry bush · 3 berries", over the thing for a
+// few seconds. A long one wraps onto two lines.
+export function showInspect(text, pos, gap = 2) {
+  removeLabel(tagLabel);
+  tagLabel = addLabel({ cls: 'tag3d inspect', text, anchor: pos.clone(), ttl: 5, gap });
 }
 export function showGain(text) { addLabel({ cls: 'gain', text, anchor: headTop(), ttl: 1.3, rise: 0.5, gap: 4 }); }
 export const headTop = () => (player ? V(player.position.x, playerGround + player.userData.headTop + 0.1, player.position.z) : game.controls.target.clone()); // on the main menu: the middle of the view

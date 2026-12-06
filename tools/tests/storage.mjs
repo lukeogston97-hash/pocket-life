@@ -54,7 +54,7 @@ expect(DATA.placeables['small-crate'].storage.squares === 5 && DATA.placeables['
 const AXE = DATA.items['stone-axe'].tool.uses;
 Object.assign(kim, { x: 22, z: 20, carry: { log: 2, 'stone-axe': 1, stick: 4, twine: 2 }, wear: {}, bar: {} });
 let got = await ask(kimS, { t: 'craft', id: 'plank' });
-expect(said(got) === 'Equip your stone axe first' && !kim.carry.plank && kim.carry.log === 2, 'the axe only in the inventory: Equip your stone axe first (0.2.4)', said(got));
+expect(said(got) === 'Equip your stone axe' && !kim.carry.plank && kim.carry.log === 2, 'the axe only in the inventory: Equip your stone axe (0.2.4)', said(got));
 kim.bar = { 'stone-axe': 1 };
 await fresh(); await ask(kimS, { t: 'craft', id: 'plank' });
 await fresh(); await ask(kimS, { t: 'craft', id: 'plank' });
@@ -69,7 +69,7 @@ const sticksR = DATA.recipes.find((r) => r.id === 'stick'), had = structuredClon
 expect(sticksR && JSON.stringify(sticksR.needs) === '{"log":1}' && JSON.stringify(sticksR.keeps) === '{"knife":1}' && sticksR.makes.stick === 5 && !DATA.chopping.log, 'sticks: 1 log cut with the stone knife (kept) makes 5, and logs are no longer chopped where they lie', JSON.stringify(sticksR));
 Object.assign(kim, { carry: { log: 1, knife: 1 }, wear: {}, bar: {} });
 await fresh(); got = await ask(kimS, { t: 'craft', id: 'stick' });
-expect(said(got) === 'Equip your stone knife first' && !kim.carry.stick && kim.carry.log === 1, 'the knife only in the inventory: Equip your stone knife first', said(got));
+expect(said(got) === 'Equip your stone knife' && !kim.carry.stick && kim.carry.log === 1, 'the knife only in the inventory: Equip your stone knife', said(got));
 kim.bar = { knife: 1 };
 await fresh(); await ask(kimS, { t: 'craft', id: 'stick' });
 expect(kim.carry.stick === 5 && !kim.carry.log && kim.carry.knife === 1 && [].concat(kim.wear.knife)[0] === KNIFE - 1, 'on the tool bar: 5 sticks, no log, and the knife kept with a use gone', `${JSON.stringify(kim.carry)} ${JSON.stringify(kim.wear)}`);

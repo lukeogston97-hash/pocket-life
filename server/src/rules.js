@@ -219,7 +219,7 @@ export function matIs(mat, r) {
 
 /* ---------- kinds of item: the headings in Recipes and in the admin's item lists ----------
    The list and its order come from itemGroups in game-data.json (Luke, 26 Nov 2026); this one is only the fallback. */
-export const ITEM_GROUPS = ['Materials', 'Parts', 'Tools', 'Food', 'Building', 'Clothing', 'Decoration', 'Misc'];
+export const ITEM_GROUPS = ['Materials', 'Parts', 'Tools', 'Food', 'Seeds', 'Building', 'Clothing', 'Decoration', 'Misc'];
 // it: { group, uses, eat, places }: its own group if it has one (the tool heads are Parts), else a tool is Tools, food
 // Food, a placeable Building, anything else Materials (or the last heading, if the list has no such one)
 export function itemGroupOf(it, groups = ITEM_GROUPS) {

@@ -22,7 +22,7 @@ import { closeMenu, typing } from './input.js';
 import { cleanLook, FILTER, goOnline, net, others } from './online.js';
 // shared for files further down game/main.js, and the variables other files change (game/links.js)
 share({
-  addChat, addOther, bubble, closeSay, heardMove, get online() { return online; }, removeOther, sendMove, setOtherSit,
+  addChat, addOther, bubble, closeSay, heardMove, get online() { return online; }, get PERSON_STATE_WORDS() { return PERSON_STATE_WORDS; }, removeOther, sendMove, setOtherSit,
   setOtherState, get shownAt() { return shownAt; }, set shownAt(v) { shownAt = v; }, updateOthers,
 });
 

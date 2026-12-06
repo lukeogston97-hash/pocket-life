@@ -247,18 +247,17 @@ setTimeout(function () { if (!window.__bootStarted) window.__bootFail("This brow
 
   <div id="link" class="modal" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="linkTitle">
-      <h2 id="linkTitle">Play on other devices</h2>
+      <div class="bag-head"><h2 id="linkTitle">Play on other devices</h2><button id="linkCancel" class="text-btn" type="button">Close</button></div>
       <p id="linkText"></p>
       <div id="linkCode" class="link-code" hidden></div>
       <button id="linkGet" type="button" class="small-btn go link-get">Get a code</button>
       <form id="linkUseBox" class="link-use">
         <label for="linkInput" class="sr-only">Code from your other device</label>
-        <input id="linkInput" class="admin-input" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code from your other device">
+        <input id="linkInput" class="admin-input" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type the code">
         <button type="submit" class="small-btn">Use</button>
       </form>
       <div class="modal-actions">
         <button id="linkUnlink" type="button" class="text-btn admin-danger" hidden>Unlink this device</button>
-        <button id="linkCancel" type="button" class="text-btn">Close</button>
         <button id="linkSure" type="button" class="action-btn" hidden>Sure</button>
       </div>
     </div>
@@ -287,7 +286,7 @@ setTimeout(function () { if (!window.__bootStarted) window.__bootFail("This brow
       <h2 id="pauseTitle">Menu</h2>
       <p>The world keeps going while this is open.</p>
       <div class="pause-list">
-        <button id="resumeBtn" type="button" class="action-btn">Resume</button>
+        <button id="resumeBtn" type="button" class="action-btn">Back to the game</button>
         <div class="menu-row">
           <button id="pauseSocietyBtn" type="button" class="menu-tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="16.5" cy="9" r="2.6"/><path d="M15.6 14.1c2.5-.2 4.4 1.3 4.9 4.4"/></svg>Camp</button>
           <button id="pauseNewsBtn" type="button" class="menu-tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.4 5.6 6.1.5-4.6 4 1.4 5.9L12 16l-5.3 3 1.4-5.9-4.6-4 6.1-.5z"/></svg>What's new</button>
@@ -484,7 +483,7 @@ setTimeout(function () { if (!window.__bootStarted) window.__bootFail("This brow
       </form>
       <p id="socErr" class="err soc-err" hidden></p>
       <div id="socMembers" class="soc-members"></div>
-      <div id="socFoot" class="modal-actions" hidden><button id="socLeave" type="button" class="text-btn">Leave</button></div>
+      <div id="socFoot" class="modal-actions" hidden><button id="socLeave" type="button" class="text-btn">Leave camp</button></div>
     </div>
   </div>
 
@@ -508,7 +507,7 @@ setTimeout(function () { if (!window.__bootStarted) window.__bootFail("This brow
       <h2 id="deathTitle">Your person has died</h2>
       <p id="deathText"></p>
       <div class="modal-actions">
-        <button id="deathBtn" type="button" class="action-btn">Start a new person</button>
+        <button id="deathBtn" type="button" class="action-btn">Make a new person</button>
       </div>
     </div>
   </div>

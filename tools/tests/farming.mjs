@@ -48,7 +48,7 @@ const fresh = async () => { w.work = new Map(); await wait(1050); }; // (the tim
 console.log('A. digging a farm field');
 Object.assign(kim, { x: 23, z: 20, carry: { 'stone-hoe': 1 }, wear: {}, bar: {} });
 let got = await ask(kimS, { t: 'dig', kind: 'field', x: 24, z: 20, rot: 0 });
-expect(said(got).includes('tool bar') && !fields().length, 'no hoe on the tool bar: no field', said(got));
+expect(said(got) === 'Equip your stone hoe' && !fields().length, 'no hoe on the tool bar: no field, and it says to equip it (0.2.16)', said(got));
 kim.bar = { 'stone-hoe': 1 };
 await fresh(); got = await ask(kimS, { t: 'dig', kind: 'field', x: 24.13, z: 20.31, rot: 0 });
 const f1 = fields()[0];
@@ -69,9 +69,9 @@ console.log('B. a field is flattened with the hoe, never packed up or taken apar
 Object.assign(kim, { x: 26.5, z: 21.5 });
 const f2 = fields()[1];
 got = await ask(kimS, { t: 'unplace', id: f2.id });
-expect(said(got) === 'Flatten it with a hoe' && fields().length === 2, 'Pack up: no', said(got));
+expect(said(got) === 'Flatten it with a stone hoe' && fields().length === 2, 'Pack up: no', said(got));
 got = await ask(kimS, { t: 'apart', id: f2.id });
-expect(said(got) === 'Flatten it with a hoe' && fields().length === 2, 'Take apart: no', said(got));
+expect(said(got) === 'Flatten it with a stone hoe' && fields().length === 2, 'Take apart: no', said(got));
 await fresh(); got = await ask(kimS, { t: 'flatten', id: f2.id });
 expect(fields().length === 1 && got.some((m) => m.t === 'me'), 'Flatten: gone');
 
@@ -87,10 +87,10 @@ expect(said(got) === 'Something is already growing here' && kim.carry['berry-see
 const view = (th) => w.placedView(th);
 expect(view(f1).crop && view(f1).crop.age < 5000 && view(f1).crop.berries === null, 'everyone is told what grows there and how old it is');
 got = await ask(kimS, { t: 'harvest', id: f1.id });
-expect(said(got) === 'Not grown yet', 'not grown yet: nothing to pick', said(got));
+expect(said(got) === 'Not ready yet', 'not grown yet: nothing to pick', said(got));
 f1.crop.at = Date.now() - 23 * HOUR;
 got = await ask(kimS, { t: 'harvest', id: f1.id });
-expect(said(got) === 'Not grown yet', 'still growing after 23 hours (about a day)', said(got));
+expect(said(got) === 'Not ready yet', 'still growing after 23 hours (about a day)', said(got));
 f1.crop.at = Date.now() - 24 * HOUR - 1000;
 kim.carry = { 'berry-seeds': 1 }; kim.bar = {};
 got = await ask(kimS, { t: 'harvest', id: f1.id });
@@ -100,7 +100,7 @@ got = await ask(kimS, { t: 'harvest', id: f1.id });
 expect(kim.carry.berry === 3 && f1.crop.berries[0] === 2, 'with the knife on the tool bar: 2 at a time', JSON.stringify(f1.crop.berries));
 await ask(kimS, { t: 'harvest', id: f1.id });
 got = await ask(kimS, { t: 'harvest', id: f1.id });
-expect(kim.carry.berry === 5 && said(got) === 'None to pick yet', 'picked bare, then none to pick until they grow back', said(got));
+expect(kim.carry.berry === 5 && said(got) === 'Not ready yet', 'picked bare, then none to pick until they grow back', said(got));
 
 console.log("D. someone else's farm");
 Object.assign(pat, { x: 25.5, z: 21 });
@@ -156,13 +156,13 @@ await fresh(); got = await ask(kimS, { t: 'plant', id: gf.id, seed: 'grass-seeds
 expect(gf.crop && gf.crop.kind === 'tall-grass' && !kim.carry['grass-seeds'], 'grass seeds planted: tall grass', JSON.stringify(gf.crop));
 gf.crop.at = Date.now() - 5.9 * HOUR;
 got = await ask(kimS, { t: 'harvest', id: gf.id });
-expect(said(got) === 'Not grown yet', 'still growing after 5.9 hours', said(got));
+expect(said(got) === 'Not ready yet', 'still growing after 5.9 hours', said(got));
 gf.crop.at = Date.now() - 6 * HOUR - 1000;
 await fresh(); got = await ask(kimS, { t: 'harvest', id: gf.id });
 const back = gf.crop.berries ? gf.crop.berries[1] + 4 * HOUR - Date.now() : 0;
 expect(kim.carry.twine === 1 && gf.crop.berries[0] === 0 && back > 0.95 * HOUR && back <= 4 * HOUR, 'grown after 6 hours: Cut grass gives 1 twine, and it grows back in 1 to 4 hours', `${(back / HOUR).toFixed(2)} h`);
 await fresh(); got = await ask(kimS, { t: 'harvest', id: gf.id });
-expect(said(got) === 'It has to grow back first' && kim.carry.twine === 1, 'cut: nothing more till it grows back', said(got));
+expect(said(got) === 'Not ready yet' && kim.carry.twine === 1, 'cut: nothing more till it grows back', said(got));
 gf.crop.berries = null; Object.assign(kim, { carry: { twine: 1, knife: 1 }, bar: { knife: 1 }, wear: {} });
 await fresh(); got = await ask(kimS, { t: 'harvest', id: gf.id });
 expect(kim.carry.twine === 2 && [].concat(kim.wear.knife)[0] === DATA.items.knife.tool.uses - 1, 'with the knife on the tool bar it takes a use, like wild grass', JSON.stringify(kim.wear));

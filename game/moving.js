@@ -6,12 +6,12 @@ import { groundY, heightAt, POND, pondShape, WALK_LIMIT, WATER_Y } from './land.
 import { berryBushes, oldStumps, rocks, roomAt, spotKey, spots, trees, WALK_THROUGH, wildBushes } from './nature.js';
 import { growsIn, plantReady, PLANTS, plants, setPlant } from './plants.js';
 import { appleReadyIn, applesOn, berriesOn, CHOP, drawBerries, isApple, MINE, pickApple, pickBerry, readyIn, ripe } from './world-build.js';
-import { $, buildItem, countLabel, harvests, ITEMS, SOURCES, STAT, STATS } from './items.js';
+import { $, buildItem, countLabel, harvests, ITEMS, SOURCES, STAT, STATS, withA } from './items.js';
 import { disposeMaterials, setArm } from './people.js';
 import { getItem, itemViews, removeWorldItem, seeThrough } from './world-items.js';
 import {
   addLabel, addToCarry, barRoom, carried, carryNo, drawCarry, drawHeld, FULL, hasTool, headTop, player, removeLabel,
-  showGain, showTag, takeFromCarry, tapMark, toolWhy, ui, weightOf, you,
+  showGain, showTag, takeFromCarry, tapMark, TOO_HEAVY, toolWhy, ui, weightOf, you,
 } from './you.js';
 import { clampStat, drawNeeds, nightNow, slowness, spendEnergy } from './needs.js';
 import { hideHint } from './tips.js';
@@ -290,7 +290,7 @@ function cantUse(t, planning) {
     const b = berryBushes[t.bush];
     // berries you've already queued to pick count as gone
     const queued = planning && b ? allTasks().filter((q) => q.type === 'use' && q.bush === t.bush).length : 0;
-    if (b && berriesOn(b) - queued < 1) return queued ? 'No more berries' : `Next ${ITEMS[Object.keys(src.harvest)[0]].name.toLowerCase()} in ${readyIn(b)}`;
+    if (b && berriesOn(b) - queued < 1) return queued ? 'All on your task list' : `Ready in ${readyIn(b)}`; // (the tap menu's words, 0.2.16)
     const no = carryNo(src.harvest, planning ? plannedWeight() - carried() : 0); // too heavy, or no square for it (0.2.1)
     if (no) return no;
     return null;
@@ -304,8 +304,7 @@ export function queueTask(t) {
     const item = getItem(t.id);
     if (!item) { showTag('Someone got there first', headTop(), 2); return; } // (it went while the menu was open: someone else picked it up)
     const w = ITEMS[item.kind].uses && barRoomPlanned() > 0 ? 0 : ITEMS[item.kind].weight; // (a tool going on the tool bar weighs nothing)
-    if (w > SETTINGS.carryCapacity) { showTag('Too heavy', headTop(), 2); return; }
-    if (plannedWeight() + w > SETTINGS.carryCapacity) { showTag('Too heavy', headTop(), 2); return; }
+    if (w > SETTINGS.carryCapacity || plannedWeight() + w > SETTINGS.carryCapacity) { showTag(TOO_HEAVY, headTop(), 2); return; }
     if (carryNo({ [item.kind]: 1 }) === FULL) { showTag(FULL, headTop(), 2); return; } // no square for it (0.2.1)
   }
   if (t.type === 'use') {
@@ -598,7 +597,7 @@ function doCut(t) {
   if (!def0 || !c || (t.do === 'seeds' && !sd)) { nextTask(); return; }
   const def = sd ? { ...def0, gives: sd.gives, seconds: sd.seconds || 3, verb: sd.verb, tool: null, toolNeeded: false } : def0; // gathering its seeds (0.2.12): by hand, and the clump is left cut
   if (c.cleared) { showTag("It's been cleared", headTop(), 2); nextTask(); return; } // (0.2.9)
-  if (!plantReady(c)) { showTag(`Grows back in ${growsIn(c)}`, headTop(), 2); nextTask(); return; }
+  if (!plantReady(c)) { showTag(`Ready in ${growsIn(c)}`, headTop(), 2); nextTask(); return; }
   const no = carryNo(def.gives);
   if (no) { showTag(no, headTop(), 2); stopQueue(); return; }
   const tool = def.tool && hasTool(def.tool) ? def.tool : null;
@@ -656,7 +655,7 @@ Object.assign(TASK_KINDS, {
       const stop = r.r * 0.8 + 0.45;
       approach(r.x, r.z, stop, stop + 0.35, () => doMine(t));
     },
-    name(t, now) { const b = rocks[t.idx] && rocks[t.idx].boulder; return b ? (now ? 'Mining a boulder' : 'Mine boulder') : (now ? 'Breaking a rock' : 'Break rock'); },
+    name(t, now) { const b = rocks[t.idx] && rocks[t.idx].boulder; return b ? (now ? 'Mining a boulder' : 'Mine boulder') : (now ? 'Mining a rock' : 'Mine rock'); }, // (Mine for stones, both: 0.2.16)
     spot(t) { const r = rocks[t.idx]; return r ? V(r.x, groundY(r.x, r.z) + r.r * 0.6 + 0.3, r.z) : null; },
   },
 });
@@ -703,7 +702,7 @@ Object.assign(TASK_KINDS, {
     start(t) {
       const tr = trees[t.idx], src = SOURCES.appleTree;
       if (!tr || !src || !isApple(t.idx) || tr.state !== 'tree') { nextTask(); return; }
-      const kind = Object.keys(src.harvest)[0], no = () => (applesOn(t.idx) < 1 ? `Next ${ITEMS[kind].name.toLowerCase()} in ${appleReadyIn(t.idx)}` : carryNo(src.harvest));
+      const no = () => (applesOn(t.idx) < 1 ? `Ready in ${appleReadyIn(t.idx)}` : carryNo(src.harvest));
       if (no()) { showTag(no(), headTop(), 2); nextTask(); return; }
       approach(tr.x, tr.z, 0.95, 1.3, () => {
         if (tr.state !== 'tree' || no()) { if (tr.state === 'tree') showTag(no(), headTop(), 2); nextTask(); return; }
@@ -819,19 +818,20 @@ function drawDropGhosts() {
     dropGhosts.set(t, model);
   }
 }
-// what a task is called in the task list: "Pick up stick" next, "Picking up stick" now (the same words as the tap menu)
+// what a task is called in the task list: "Pick up stick" next, the same words as the tap menu, and "Picking up a stick"
+// now (and in the tag over your person). Doing it now always says what, with a or the (0.2.16)
 export function taskName(t, now) {
-  if (t.type === 'pickup') { const it = getItem(t.id); const n = it ? ITEMS[it.kind].name.toLowerCase() : 'item'; return now ? `Picking up ${n}` : `Pick up ${n}`; }
+  if (t.type === 'pickup') { const it = getItem(t.id); const n = it ? ITEMS[it.kind].name.toLowerCase() : 'item'; return now ? `Picking up ${withA(n)}` : `Pick up ${n}`; }
   if (t.type === 'use') {
     const src = SOURCES[t.source];
     if (!src) return 'Use';
     if (now) return src.verb;
     return src.action || (harvests(src) ? `Pick ${ITEMS[Object.keys(src.harvest)[0]].plural.toLowerCase()}` : `Use ${src.name.toLowerCase()}`);
   }
-  if (t.type === 'drop') return now ? 'Putting down' : `Drop ${countLabel(t.kind, t.n).toLowerCase()}`;
+  if (t.type === 'drop') return `${now ? 'Dropping' : 'Drop'} ${countLabel(t.kind, t.n).toLowerCase()}`;
   if (t.type === 'cut') { const d = PLANTS[t.plant] || {}, w = t.do === 'seeds' && d.seeds ? d.seeds : d; return now ? `${w.verb || 'Cutting'}` : w.action || 'Cut'; } // (Gather seeds, 0.2.12)
-  if (t.type === 'chop') return t.what === 'tree' ? (now ? 'Chopping a tree' : 'Chop tree') : t.what === 'stump' || t.what === 'oldStump' ? (now ? 'Digging up a stump' : 'Dig up stump') : (now ? 'Chopping into sticks' : 'Chop into sticks');
-  if (t.type === 'walk') return now ? 'Walking' : 'Walk there';
+  if (t.type === 'chop') return t.what === 'tree' ? (now ? 'Chopping a tree' : 'Chop tree') : t.what === 'stump' || t.what === 'oldStump' ? (now ? 'Clearing a stump' : 'Clear stump') : (now ? 'Chopping into sticks' : 'Chop into sticks');
+  if (t.type === 'walk') return now ? 'Walking' : 'Walk here'; // (the tap menu's words: 0.2.16)
   if (TASK_KINDS[t.type]) return TASK_KINDS[t.type].name(t, now);
   return '';
 }

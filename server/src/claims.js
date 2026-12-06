@@ -68,10 +68,10 @@ export const claimsMethods = {
   tryClaim(th, p) {
     if (th.kind !== C.placeable || th.claim) return '';
     const s = this.socOf(p.who);
-    if (s) return s.leader === p.who ? 'Fire lit. You already have a camp, so this one is just a fire' : `Fire lit. You're in ${s.name}, so this one is just a fire`;
+    if (s) return s.leader === p.who ? 'Fire lit. You already have a camp, so this one is just a fire.' : `Fire lit. You're in ${s.name}, so this one is just a fire.`;
     const no = this.claimFit(th, p);
-    if (no) return no.why === 'has' ? 'Fire lit. You already have a camp, so this one is just a fire' : no.why === 'pond' ? "Fire lit, but it's too close to the pond to start your camp" : `Fire lit, but it's too close to ${no.name} to start your own`;
+    if (no) return no.why === 'has' ? 'Fire lit. You already have a camp, so this one is just a fire.' : no.why === 'pond' ? "Fire lit, but it's too close to the pond to start your camp" : `Fire lit, but it's too close to ${no.name} to start your own`;
     this.socNew(p, th); // (societies.js: named "<name>'s camp", theirs to lead)
-    return 'Fire lit. This is your camp while it burns. Tap people nearby to invite them';
+    return 'Fire lit. This is your camp while it burns. Tap people nearby to invite them.';
   },
 };

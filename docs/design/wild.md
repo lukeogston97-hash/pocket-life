@@ -4,17 +4,17 @@ Decided with Luke on 28 Nov 2026. He felt the rules for trees, rocks, berry bush
 
 ## The one rule: the wild always grows back, your camp is yours
 - Using things works anywhere (except someone else's camp) and they grow back in the same spot: chop a tree (its stump grows back), pick berries or apples, cut grass, mine a boulder (it refills).
-- Clearing things only works in your own camp, and what you clear never comes back there: Dig up stump (the stone axe, 10 s, 1 log), Dig up bush (berry bushes and plain ones: the stone hoe, 8 s, 1 stick, and a berry bush's berries fall), Clear grass (the stone hoe, 3 s, its twine if it's grown), Break up boulder (the stone pickaxe, 20 s, 6 stones). Numbers in clearing (content/world.json); energy energyCosts.clear.
+- Clearing things only works in your own camp, and what you clear never comes back there: Clear stump (the stone axe, 10 s, 1 log), Clear bush (berry bushes and plain ones: the stone hoe, 8 s, 1 stick, and a berry bush's berries fall), Clear grass (the stone hoe, 3 s, its twine if it's grown), Clear boulder (the stone pickaxe, 20 s, 6 stones). All four say Clear since 0.2.16 (they were Dig up stump, Dig up bush and Break up boulder). Numbers in clearing (content/world.json); energy energyCosts.clear.
 - Out in the wild those show greyed out with "Only in your camp"; inside someone else's camp the menu says whose camp it is, as before. The server refuses the same (actions.js clear, chop for stumps).
 - Rocks (Luke said yes to Claude's pick): loose things like sticks and stones. Break one anywhere with the pickaxe for 5 stones; one broken rock comes back somewhere rocky in the wild every rockBackHours (no longer the same spot).
-- Remove stump is now Dig up stump (the tap menu and the task list).
+- Remove stump became Dig up stump, then Clear stump in 0.2.16 (the tap menu and the task list).
 
 ## The wild tops itself up (server/src/nature.js topUpWild)
 - The world keeps the wild as thick as it was laid out, not a fixed total (Luke's 18 camps): the wild is everywhere outside camps, so the more land camps take, the less wild there is, and nothing is squeezed into what's left.
 - Something gone from the wild comes back at its own laid-out spot: a broken rock, something cleared in a camp that has since ended, or a stump dug up before 0.2.9. The admin's removals (world.removed) stay gone for good.
 - One of each kind at a time: a tree every 2 hours, a bush (berry or plain) every 2 hours, grass every half hour, a boulder every 12 hours, a rock every rockBackHours (4). The wait starts when something goes and is kept with the world (world.wildAt), so a new build doesn't start it again.
 - Never inside a camp, never within 15 m of anyone (awayFromPeople; playing or away, awake or asleep), never on something placed, and only while the wild has less than growsBackTo per cent of that kind (100).
-- How it comes back: a tree young (drawn small, growing up in the same time a stump takes, 1 to 2 days; "Grown in 5 h" on its tap menu, too young to chop or pick), a berry bush with no berries yet, grass as stubble, rocks and boulders whole.
+- How it comes back: a tree young (drawn small, growing up in the same time a stump takes, 1 to 2 days; Chop tree greyed with "Ready in 5 h" on its tap menu, too young to chop or pick), a berry bush with no berries yet, grass as stubble, rocks and boulders whole.
 - When a camp ends, its land is the wild's again and slowly grows back over.
 - Loose sticks and stones (respawn, the same file) never turn up inside a camp or within 8 m of anyone (LOOSE_AWAY): a few tries for a spot, else next time.
 - A stump you leave in your camp still grows back (it was only used): dig it up to keep the land clear.

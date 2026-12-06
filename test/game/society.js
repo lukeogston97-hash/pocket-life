@@ -93,7 +93,7 @@ export function drawSociety() {
   // Leave (two taps). Alone, leaving ends it and its fire goes out (Luke: the claim and the society end together)
   const foot = $('socFoot'), leave = $('socLeave'), next = s.lead && n > 1 ? s.members.find((x) => !x.lead) : null;
   foot.hidden = false;
-  leave.textContent = n === 1 ? 'End camp' : 'Leave';
+  leave.textContent = n === 1 ? 'End camp' : 'Leave camp'; // (0.2.16: it was Leave, the same word as leaving the world for good)
   foot.replaceChildren(el('small', '', n === 1 ? 'Its fire goes out' : next ? `${next.name} leads if you leave` : ''), leave);
 }
 const resetLeave = twoTaps($('socLeave'), () => { if (socSend({ t: 'socLeave' })) closeSociety(); }, 'Tap again', 400);

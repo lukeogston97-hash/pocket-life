@@ -9,7 +9,15 @@ import { fuelRoom, placeSnap, placeClash, roomClash, berryPicked, storeRoom, pla
 import { FILTER, G, starText, badName, freshStats, addCarry, carryNo, takeCarry, wearList, applyGives, eatOne, craft, spend, clean, blank, num, kindOk, START, REST, BERRY_SRC, cleanLook, REPORTS_KEEP, laidNow, onBar, equipTool, unequipTool, HOUR } from './shared.js';
 const SIT_OPEN = 365 * 24 * 3600000; // sitting has no set time: `until` is far off, and ends when they stand up, do something else, or the fire goes out
 const ONLY_CAMP = 'Only in your camp'; // clearing land (0.2.9): the game greys these out with the same words
-const toolNo = (tool) => `You need a ${String((G.items[tool] || {}).name || 'tool').toLowerCase()} on your tool bar`;
+// a tool that isn't on their tool bar: the same two lines the game says (0.2.16: it was said five ways). In their inventory:
+// "Equip your stone axe"; else "Needs a stone axe"
+const toolNo = (tool, p) => {
+  const name = String((G.items[tool] || {}).name || 'tool').toLowerCase();
+  return p && p.carry && p.carry[tool] > 0 ? `Equip your ${name}` : `Needs ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
+};
+// a farm field can't be packed up or taken apart: it's flattened with the tool that dug it ("Flatten it with a stone hoe")
+const flattenFirst = (th) => { const name = String((G.items[(PLACEABLES[th.kind] || {}).madeWith] || {}).name || 'hoe').toLowerCase(); return `Flatten it with ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`; };
+const NOT_READY = 'Not ready yet'; // (one way to say it, 0.2.16: the game's tap menu says when, "Ready in 40 min")
 // things that fall round a spot when something is chopped, mined or cleared: { kind: n } (n can be [least, most])
 function dropRound(w, at, gives, r0 = 0.5, r1 = 0.8) {
   const out = [];
@@ -152,7 +160,7 @@ export const ACTIONS = {
     if (r && r.seconds && (!r.near || this.stationFor(p, r.near)) && !this.worked(ws, me, p, r.seconds)) { reply({ t: 'slow' }); reply(this.mine(p)); return; } // cooking takes time (guard.js)
     // a tool it keeps (the stone axe for planks) has to be on the tool bar, and wears a use, like chopping (0.2.4, Luke)
     const tools = r ? Object.keys(r.keeps || {}).filter((k) => (G.items[k] || {}).uses) : [], off = tools.find((k) => !onBar(p, k, G));
-    if (off) { reply({ t: 'placeNo', why: `Equip your ${G.items[off].name.toLowerCase()} first` }); reply(this.mine(p)); return; }
+    if (off) { reply({ t: 'placeNo', why: toolNo(off, p) }); reply(this.mine(p)); return; }
     if (r && (!r.near || this.stationFor(p, r.near)) && craft(p, r, G)) {
       spend(p, 'craft', G);
       for (const k of tools) this.wearTool(p, k, reply);
@@ -192,7 +200,7 @@ export const ACTIONS = {
     if (!F || !onBar(p, F.tool, G)) { reply(this.mine(p)); return; } // only a tool on the tool bar gets used (0.1.17)
     if (!me.admin && !this.nearWater(p)) { reply({ t: 'fished', why: 'Too far away' }); reply(this.mine(p)); return; }
     // an empty pond, or no room for a catch, takes no try: no use of the spear and no stamina (0.2.6, Luke)
-    if (this.pondFish(F) < 1) { reply({ t: 'fished', why: 'No fish left. Try again later' }); reply(this.mine(p)); return; }
+    if (this.pondFish(F) < 1) { reply({ t: 'fished', why: 'No fish left. Try again later.' }); reply(this.mine(p)); return; }
     const full = carryNo(p, F.catch, 1, G);
     if (full) { reply({ t: 'fished', why: full }); reply(this.mine(p)); return; }
     if (!this.worked(ws, me, p, F.seconds)) { reply({ t: 'fished', why: 'Slow down a little' }); reply(this.mine(p)); return; } // a try takes time (guard.js)
@@ -351,9 +359,9 @@ export const ACTIONS = {
     const i = Math.floor(m.idx), src = G.sources.appleTree;
     const no = (why) => { reply({ t: 'appleNo', idx: i, why }); reply(this.mine(p)); };
     if (!src || !src.harvest || !(i >= 0 && i < 5000)) return;
-    if (!this.isThing('tree', i) || !this.isApple(i)) return no('There are no apples on it');
+    if (!this.isThing('tree', i) || !this.isApple(i)) return no('There are no apples on it'); // (not an apple tree at all: not a wait)
     const st = (w.trees || {})[i];
-    if (st) { reply({ t: 'tree', idx: i, state: st[0], at: st[1] }); return no(st[0] === 'young' ? "It's too young for apples" : "It's been chopped down"); }
+    if (st) { reply({ t: 'tree', idx: i, state: st[0], at: st[1] }); return no(NOT_READY); }
     const at = this.spotOf('tree', i) || [p.x, p.z], cl = this.notYours(p, at[0], at[1], me.admin);
     if (cl) return no(this.claimNo(cl));
     if (!me.admin && !this.near(p, at)) return no('Too far away');
@@ -378,22 +386,22 @@ export const ACTIONS = {
     let at = null;
     if (what === 'bush' || what === 'shrub') {
       if (!this.isThing(what, i) || removed[`${what}:${i}`]) return no("It's gone");
-      if (this.isCleared(what, i)) { reply({ t: 'cleared', what, idx: i }); return no('Someone dug it up first'); }
+      if (this.isCleared(what, i)) { reply({ t: 'cleared', what, idx: i }); return no('Someone cleared it first'); }
       at = this.spotOf(what, i);
     } else if (what === 'plant') {
       if (!Object.hasOwn(G.plants || {}, plant) || !this.isPlant(plant, i)) return no("It's gone");
       if (this.isCleared('plant', i, plant)) { reply({ t: 'cleared', what, plant, idx: i }); return no('Someone cleared it first'); }
       at = this.plantSpot(plant, i);
     } else {
-      if (!this.isThing('rock', i) || this.rockKind(i, 'boulder') !== 'boulder') return no("That can't be broken up");
+      if (!this.isThing('rock', i) || this.rockKind(i, 'boulder') !== 'boulder') return no("That can't be cleared");
       const st = (w.rocks || {})[i];
-      if (st && st[0] === 'gone') { reply({ t: 'rock', idx: i, state: 'gone' }); return no('Someone broke it up first'); }
+      if (st && st[0] === 'gone') { reply({ t: 'rock', idx: i, state: 'gone' }); return no('Someone cleared it first'); }
       at = this.spotOf('rock', i);
     }
     at = at || [p.x, p.z]; // (no layout yet: where they stand, next to it)
     if (!me.admin && !this.near(p, at, what === 'boulder' ? 1 : 0)) return no('Too far away');
     if (!me.admin && !this.inOwnCamp(p, at[0], at[1])) return no(ONLY_CAMP);
-    if (rule.tool && !onBar(p, rule.tool, G)) return no(toolNo(rule.tool));
+    if (rule.tool && !onBar(p, rule.tool, G)) return no(toolNo(rule.tool, p));
     if (!this.worked(ws, me, p, rule.seconds)) { reply({ t: 'slow' }); reply(this.mine(p)); return; } // clearing takes time (guard.js)
     const now = Date.now(), gives = { ...(rule.gives || {}) };
     w.cleared = w.cleared || {};
@@ -429,9 +437,9 @@ export const ACTIONS = {
     if (!me.admin && Math.hypot(th.x - p.x, th.z - p.z) > 3 + ((PLACEABLES[th.kind] || {}).solid || 0.5)) return no('Too far away');
     const c = this.notYours(p, th.x, th.z, me.admin);
     if (c) return no(this.claimNo(c));
-    if (C.tool && !onBar(p, C.tool, G)) return no(toolNo(C.tool));
+    if (C.tool && !onBar(p, C.tool, G)) return no(toolNo(C.tool, p));
     const now = Date.now(), stump = cropIsStump(th.crop, now);
-    if (m.do === 'chop' && (!cropGrown(th.crop, now) || stump)) return no(stump ? "It's a stump, growing back" : 'Not grown yet');
+    if (m.do === 'chop' && (!cropGrown(th.crop, now) || stump)) return no(NOT_READY);
     if (m.do === 'dig' && !stump) return no('Chop it down first');
     if (m.do === 'dig' && !me.admin && !this.inOwnCamp(p, th.x, th.z)) return no(ONLY_CAMP);
     if (!this.worked(ws, me, p, rule.seconds)) { reply({ t: 'slow' }); this.sendPlaced(th, reply, {}); reply(this.mine(p)); return; } // (the axe takes time, guard.js)
@@ -496,7 +504,7 @@ export const ACTIONS = {
     const th = list[i], item = th && PLACEABLES[th.kind] && PLACEABLES[th.kind].item;
     const no = (why) => { reply({ t: 'placeNo', why }); reply(this.mine(p)); };
     if (!th || Math.hypot(th.x - p.x, th.z - p.z) > 3) { reply(this.mine(p)); return; }
-    if ((PLACEABLES[th.kind] || {}).madeWith) return no('Flatten it with a hoe'); // a farm field (0.1.18)
+    if ((PLACEABLES[th.kind] || {}).madeWith) return no(flattenFirst(th)); // a farm field (0.1.18)
     const why = th.built ? this.whyNotTakeDown(th, p, me.admin) : '';
     if (why) return no(why);
     if (!addCarry(p, item, 1, G)) return no(carryNo(p, item, 1, G) || 'Too heavy to carry');
@@ -513,7 +521,7 @@ export const ACTIONS = {
     const list = this.placedList(), i = list.findIndex((th) => th.id === m.id), th = list[i];
     const no = (why) => { reply({ t: 'placeNo', why }); reply(this.mine(p)); };
     if (!th || !th.built || Math.hypot(th.x - p.x, th.z - p.z) > 3) { reply(this.mine(p)); return; }
-    if ((PLACEABLES[th.kind] || {}).madeWith) return no('Flatten it with a hoe'); // a farm field (0.1.18)
+    if ((PLACEABLES[th.kind] || {}).madeWith) return no(flattenFirst(th)); // a farm field (0.1.18)
     const why = this.whyNotTakeDown(th, p, me.admin);
     if (why) return no(why);
     if (p.sit && p.sit.fire === th.id) this.standUp(p);
@@ -592,7 +600,7 @@ export const ACTIONS = {
     const no = (why) => { reply({ t: 'placeNo', why }); reply(this.mine(p)); };
     if (!rule || !rule.madeWith) return no("That can't be dug");
     const tool = rule.madeWith, { x, z, rot } = placeSnap(num(m.x), num(m.z), num(m.rot), rule); // on the placing grid (rules.js)
-    if (!onBar(p, tool, G)) return no(`You need a ${String((G.items[tool] || {}).name || tool).toLowerCase()} on your tool bar`);
+    if (!onBar(p, tool, G)) return no(toolNo(tool, p));
     if (!me.admin && Math.hypot(x - p.x, z - p.z) > 4) return no('Too far away');
     if (rule.inCamp && !me.admin) { const c = this.claimAt(x, z); if (!c || !this.claimIsMine(c, p.who)) return no('Farm fields only go in your camp'); }
     if (placeClash(this.placedList(), { x, z, rot }, kind, PLACEABLES)) return no('Too close to something else');
@@ -618,7 +626,7 @@ export const ACTIONS = {
     if (!me.admin && Math.hypot(th.x - p.x, th.z - p.z) > 3 + (rule.solid || 0.5)) return no('Too far away');
     const c = this.notYours(p, th.x, th.z, me.admin);
     if (c) return no(this.claimNo(c));
-    if (!onBar(p, rule.madeWith, G)) return no(`You need a ${String((G.items[rule.madeWith] || {}).name || rule.madeWith).toLowerCase()} on your tool bar`);
+    if (!onBar(p, rule.madeWith, G)) return no(toolNo(rule.madeWith, p));
     if (!this.worked(ws, me, p, rule.flattenSeconds)) { reply({ t: 'slow' }); reply(this.mine(p)); return; }
     list.splice(i, 1);
     spend(p, 'dig', G);
@@ -659,10 +667,9 @@ export const ACTIONS = {
     const c = this.notYours(p, th.x, th.z, me.admin);
     if (c) return no(this.claimNo(c));
     const now = Date.now();
-    if (!cropGrown(th.crop, now)) return no('Not grown yet');
-    if (cropIsStump(th.crop, now)) return no("It's a stump, growing back");
+    if (!cropGrown(th.crop, now) || cropIsStump(th.crop, now)) return no(NOT_READY);
     const kind = Object.keys(src.harvest)[0], have = cropBerries(th.crop, now);
-    if (have < 1) return no(src.plant ? 'It has to grow back first' : 'None to pick yet');
+    if (have < 1) return no(NOT_READY);
     if (src.plant) { // tall grass on a field (0.2.12): cut like the wild one, or its seeds gathered (do: 'seeds'); it grows back at a random time
       const seeds = m.do === 'seeds' && src.seeds ? src.seeds : null, tool = !seeds && !!src.tool && onBar(p, src.tool, G), gives = seeds ? seeds.gives : src.harvest;
       if (!this.worked(ws, me, p, seeds ? seeds.seconds : tool && src.toolSeconds ? src.toolSeconds : src.seconds)) { reply({ t: 'slow' }); reply({ t: 'placed', thing: this.placedView(th) }); reply(this.mine(p)); return; } // (guard.js)
@@ -753,7 +760,7 @@ export const ACTIONS = {
     if (cl) { reply({ t: 'cutNo', plant: m.plant, i, readyAt: ps[i] || 0, why: this.claimNo(cl) }); return; }
     if (!me.admin && !this.near(p, plant)) { reply({ t: 'cutNo', plant: m.plant, i, readyAt: ps[i] || 0, why: 'Too far away' }); return; }
     if (ps[i] && ps[i] > now) { reply({ t: 'cutNo', plant: m.plant, i, readyAt: ps[i] }); return; } // someone got it first
-    if (def.toolNeeded && !(def.tool && onBar(p, def.tool, G))) { reply({ t: 'cutNo', plant: m.plant, i, readyAt: ps[i] || 0, why: `You need a ${String(((G.items || {})[def.tool] || {}).name || 'tool').toLowerCase()}` }); return; } // can't be done by hand (an ore vein, 0.2.0)
+    if (def.toolNeeded && !(def.tool && onBar(p, def.tool, G))) { reply({ t: 'cutNo', plant: m.plant, i, readyAt: ps[i] || 0, why: toolNo(def.tool, p) }); return; } // can't be done by hand (an ore vein, 0.2.0)
     if (!this.worked(ws, me, p, def.tool && onBar(p, def.tool, G) ? def.toolSeconds || def.seconds : def.seconds)) { reply({ t: 'cutNo', plant: m.plant, i, readyAt: ps[i] || 0, why: 'Slow down a little' }); return; } // cutting takes time (guard.js)
     let ok = true;
     for (const [k, c] of Object.entries(def.gives || {})) ok = addCarry(p, k, c, G) && ok;

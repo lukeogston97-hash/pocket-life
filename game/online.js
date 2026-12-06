@@ -496,7 +496,7 @@ $('feedbackForm').addEventListener('submit', async (e) => {
   try {
     await fetch(`${HTTP_BASE}/feedback?world=live`, { method: 'POST', body: JSON.stringify(note), headers: { 'Content-Type': 'text/plain' } });
     showTag('Thanks for the feedback!', headTop(), 2.5);
-  } catch (err) { showTag("Couldn't send it, try again later", headTop(), 2.5); }
+  } catch (err) { showTag("Couldn't send it. Try again later.", headTop(), 2.5); }
 });
 /* ---------- when something goes wrong ----------
    An error in the game is caught so the game carries on, and a short note goes to the admin's Inbox by itself (as

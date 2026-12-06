@@ -53,11 +53,11 @@ export const accountsMethods = {
     const now = Date.now(), from = me.from || '';
     if (!this.codeFails) this.codeFails = new Map();
     const fails = (this.codeFails.get(from) || []).filter((t) => now - t < HOUR);
-    if (fails.length >= CODE_TRIES) { reply({ t: 'linkNo', text: 'Too many wrong codes. Try again in an hour' }); return; }
+    if (fails.length >= CODE_TRIES) { reply({ t: 'linkNo', text: 'Too many wrong codes. Try again in an hour.' }); return; }
     const code = cleanCode(m.code), c = this.codes && this.codes.get(code);
     if (!c || c.until < now || !this.alive(this.persons.get(c.who))) {
       fails.push(now); this.codeFails.set(from, fails);
-      reply({ t: 'linkNo', text: "That code didn't work. Check it, or get a new one" });
+      reply({ t: 'linkNo', text: "That code didn't work. Check it, or get a new one." });
       return;
     }
     const { tag, who: playing } = await this.whoIs(m);

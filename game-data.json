@@ -1,7 +1,7 @@
 {
   "_generated": "Made from content/*.json by python3 tools/worlds.py test-build. Edit those files, not this one.",
-  "version": "0.2.15",
-  "build": 2,
+  "version": "0.2.16",
+  "build": 1,
   "era": 1,
   "server": "wss://pocket-life.misty-glade-6e8e.workers.dev/world",
   "settings": {
@@ -183,6 +183,7 @@
     "Parts",
     "Tools",
     "Food",
+    "Seeds",
     "Building",
     "Clothing",
     "Decoration",
@@ -349,7 +350,7 @@
       "about": "Cut from a berry. Plant them on a farm field in your camp and a berry bush grows in about a day.",
       "plural": "Berry seeds",
       "weight": 1,
-      "group": "Misc",
+      "group": "Seeds",
       "look": {
         "shape": "seeds",
         "size": 0.05,
@@ -1834,7 +1835,7 @@
       "about": "Cut from an apple. Plant them on a farm field in your camp, with the squares round it empty, and an apple tree grows in about a day.",
       "plural": "Apple seeds",
       "weight": 1,
-      "group": "Misc",
+      "group": "Seeds",
       "look": {
         "shape": "seeds",
         "size": 0.05,
@@ -1847,7 +1848,7 @@
       "about": "Gathered from tall grass. Plant them on a farm field in your camp and tall grass grows in about 6 hours.",
       "plural": "Grass seeds",
       "weight": 1,
-      "group": "Misc",
+      "group": "Seeds",
       "look": {
         "shape": "seeds",
         "size": 0.05,
@@ -1961,7 +1962,7 @@
       "makes": {
         "stone-axe": 1
       },
-      "about": "Chops trees, digs up stumps in your camp and splits logs into planks"
+      "about": "Chops trees, clears stumps in your camp and splits logs into planks"
     },
     {
       "id": "pick-head",
@@ -1985,7 +1986,7 @@
       "makes": {
         "stone-pickaxe": 1
       },
-      "about": "Breaks rocks and mines boulders for stones"
+      "about": "Mines rocks and boulders for stones"
     },
     {
       "id": "hoe-head",
@@ -2076,6 +2077,8 @@
       },
       "near": "campfire",
       "seconds": 10,
+      "action": "Cook fish",
+      "verb": "Cooking fish",
       "about": "Raw fish can't be eaten. Cook it by a lit campfire (about 10 s)"
     },
     {
@@ -2638,6 +2641,25 @@
   },
   "devlog": [
     {
+      "version": "0.2.16",
+      "date": "2026-12-06",
+      "added": [
+        "Inspect on every tap menu, from trees and rocks to the pond and other people"
+      ],
+      "improved": [
+        "Waiting is said one way: the action stays greyed out with Ready in 40 min",
+        "Clear for everything you clear in your camp, Mine for stones, Pack up built or not",
+        "The task list uses the tap menu's words, like Walk here and Cook fish",
+        "Tools needed say Needs a stone axe or Equip your stone axe, nothing else",
+        "Clearer buttons: Back to the game, Leave camp and Make a new person",
+        "Seeds have their own heading in Recipes, and weight reads 44/60 everywhere",
+        "Long notes in tap menus wrap beside their action instead of squeezing it"
+      ],
+      "fixed": [
+        "The code box on Play on other devices is no longer cut off"
+      ]
+    },
+    {
       "version": "0.2.15",
       "date": "2026-12-06",
       "improved": [
@@ -3172,8 +3194,8 @@
   },
   "clearing": {
     "bush": {
-      "action": "Dig up bush",
-      "verb": "Digging up a bush",
+      "action": "Clear bush",
+      "verb": "Clearing a bush",
       "tool": "stone-hoe",
       "seconds": 8,
       "gives": {
@@ -3181,8 +3203,8 @@
       }
     },
     "boulder": {
-      "action": "Break up boulder",
-      "verb": "Breaking up a boulder",
+      "action": "Clear boulder",
+      "verb": "Clearing a boulder",
       "tool": "stone-pickaxe",
       "seconds": 20,
       "gives": {

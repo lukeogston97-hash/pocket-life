@@ -5,11 +5,30 @@
     "server": "server is the address of the online world. The test link and the release both join the same live world (there's no separate test world). Leave it empty to play offline.",
     "devlog": "What's new, shown in the Menu. Newest first, one entry per version: version, date (the release day, with from for a range), no name (Luke, 26 Nov 2026: versions only), and short lines for players in added (+ new features), improved (~ changes to what's there) and fixed (− bug fixes and removed issues). No full stop at the end."
   },
-  "version": "0.2.15",
-  "build": 2,
+  "version": "0.2.16",
+  "build": 1,
   "era": 1,
   "server": "wss://pocket-life.misty-glade-6e8e.workers.dev/world",
   "devlog": [
+    {
+      "version": "0.2.16",
+      "date": "2026-12-06",
+      "added": [
+        "Inspect on every tap menu, from trees and rocks to the pond and other people"
+      ],
+      "improved": [
+        "Waiting is said one way: the action stays greyed out with Ready in 40 min",
+        "Clear for everything you clear in your camp, Mine for stones, Pack up built or not",
+        "The task list uses the tap menu's words, like Walk here and Cook fish",
+        "Tools needed say Needs a stone axe or Equip your stone axe, nothing else",
+        "Clearer buttons: Back to the game, Leave camp and Make a new person",
+        "Seeds have their own heading in Recipes, and weight reads 44/60 everywhere",
+        "Long notes in tap menus wrap beside their action instead of squeezing it"
+      ],
+      "fixed": [
+        "The code box on Play on other devices is no longer cut off"
+      ]
+    },
     {
       "version": "0.2.15",
       "date": "2026-12-06",

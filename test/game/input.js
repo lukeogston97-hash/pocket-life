@@ -8,11 +8,11 @@ import { groundY, pondShape, terrain, water, WATER_Y, WORLD_HALF } from './land.
 import { berryBushes, interactive, oldStumps, reeds, rocks, trees, wildBushes } from './nature.js';
 import { growsIn, plantNear, plantReady, PLANTS, plants, plantTarget } from './plants.js';
 import { applesOn, appleReadyIn, berriesOn, CHOP, copyOwner, growsBackIn, isApple, MINE, readyIn, ripe, stumpGrowsIn, treeNear } from './world-build.js';
-import { $, buildItem, harvests, ITEMS, SOURCES } from './items.js';
+import { $, buildItem, countLabel, fmt, harvests, ITEMS, SOURCES, withA } from './items.js';
 import { disposeMaterials, setArm } from './people.js';
 import { getItem, HIT_MAT, itemViews, world } from './world-items.js';
 import {
-  hasTool, headTop, heldView, hudZone, measureHud, player, removeLabel, ring, showTag, tapMark, toolNeed, toolWhy, ui,
+  hasTool, headTop, heldView, hudZone, measureHud, player, removeLabel, ring, showInspect, showTag, tapMark, toolNeed, ui,
   you,
 } from './you.js';
 import { slowness, spendEnergy } from './needs.js';
@@ -379,11 +379,53 @@ export function menuActions(t) {
   const soc = String(c.claim.who).startsWith('s:'); // a society's claim (0.1.5: every claim is one), called by its name
   return [{ label: soc ? c.claim.name : `${c.claim.name}'s camp`, note: soc ? 'Only its members can use things here' : 'Only they can use things here', disabled: true }, ...acts.filter((a) => a.foot || a.admin || a.label === 'Walk here')];
 }
-// the small menu for a thing: Pick up Stick, Pick berries, Drink, Chop tree...
+/* ---------- Inspect (0.2.16, Luke: on every tap menu): what a thing is and how it's doing, over it for a few seconds ----------
+   "Berry bush · 3 berries", "Tree · chop it for 1 log and 2 sticks". Tips about tools live here too ("faster with a stone
+   knife"), so the notes in the menu stay short: how long it takes, how many are left, or when it's ready. */
+const givesWords = (gives) => Object.entries(gives || {}).filter(([k]) => ITEMS[k])
+  .map(([k, n]) => (Array.isArray(n) ? `${n[0]} to ${n[1]} ${ITEMS[k].plural.toLowerCase()}` : countLabel(k, n).toLowerCase()));
+const andList = (w) => (w.length > 1 ? `${w.slice(0, -1).join(', ')} and ${w[w.length - 1]}` : w[0] || '');
+const withTool = (kind) => (kind && ITEMS[kind] ? withA(ITEMS[kind].name.toLowerCase()) : '');
+// the Inspect line along the bottom of a menu: words is a function (worked out when it's tapped), shown h metres up at x, z
+const inspectAt = (words, x, z, h, gap = 2) => ({ label: 'Inspect', foot: true, run: () => showInspect(words(), V(x, groundY(x, z) + h, z), gap) });
+function treeWords(t) {
+  if (t.young) return `Young tree · ready to chop in ${stumpGrowsIn(t.idx)}`;
+  if (t.kind === 'stump') return `Tree stump · ${trees[t.idx] ? `grows back in ${stumpGrowsIn(t.idx)}` : "won't grow back"}`;
+  if (t.kind === 'oldStump') return "Tree stump · won't grow back";
+  if (isApple(t.idx) && SOURCES.appleTree) {
+    const n = applesOn(t.idx), kind = Object.keys(SOURCES.appleTree.harvest)[0];
+    return n ? `Apple tree · ${countLabel(kind, n).toLowerCase()}` : `Apple tree · next ${ITEMS[kind].name.toLowerCase()} ready in ${appleReadyIn(t.idx)}`;
+  }
+  const g = andList(givesWords((CHOP.tree || {}).gives));
+  return g ? `${t.name} · chop it for ${g}` : t.name;
+}
+function rockWords(r) {
+  if (r.state === 'mined') return `Mined boulder · ready to mine in ${growsBackIn(r.since, MINE.regrowDays || 3)}`;
+  const g = andList(givesWords((MINE[r.boulder ? 'boulder' : 'rock'] || {}).gives));
+  return `${r.boulder ? 'Boulder' : 'Rock'}${g ? ` · mine it for ${g}` : ''}`;
+}
+function bushWords(src, b) {
+  const kind = Object.keys(src.harvest)[0], n = b ? berriesOn(b) : 0, tool = src.tool && src.toolHarvest ? src.tool : null;
+  const now = n ? countLabel(kind, n).toLowerCase() : `next ${ITEMS[kind].name.toLowerCase()} ready in ${readyIn(b)}`;
+  return `${src.name} · ${now}${n && tool ? `, ${src.toolHarvest[kind]} at a time with ${withTool(tool)}` : ''}`;
+}
+function plantWords(def, c) {
+  if (!plantReady(c)) return `${def.name} · ready to cut in ${growsIn(c)}`;
+  const g = andList(givesWords(def.gives));
+  return `${def.name} · cut it for ${g}${def.tool && ITEMS[def.tool] ? `, faster with ${withTool(def.tool)}` : ''}`;
+}
+function personWords(o) {
+  const state = (game.PERSON_STATE_WORDS || {})[o.state] || '';
+  return [o.title, o.look && o.look.age, o.soc, state].filter((x) => x != null && x !== '').join(' · ');
+}
+// "Ready in 40 min": the one way a tap menu says something can be done once it has grown back (0.2.16, Luke: it was
+// "Next in", "Grows back in", "Grown in" and "Mine again in"). The action stays where it is, greyed out.
+const readyNote = (when) => `Ready in ${when}`;
+// the small menu for a thing: Pick up stick, Pick berries, Drink, Chop tree... with Inspect and Walk here along the bottom
 function thingActions(t) {
   if (!t) return [];
   if (t.kind === 'person') {
-    const o = t.person, isMuted = game.muted.has(o.who);
+    const o = t.person, isMuted = game.muted.has(o.who), p = o.mesh.position;
     return [{ label: isMuted ? 'Unmute' : 'Mute', note: isMuted ? '' : 'Hide what they say', run: () => {
         game.setMuted(o.who, !isMuted);
         if (!isMuted && o.bubble) { removeLabel(o.bubble); o.bubble = null; }
@@ -391,40 +433,47 @@ function thingActions(t) {
       } },
       ...[game.inviteAction(o)].filter(Boolean), // the leader of a society can invite them (society.js)
       { label: 'Report', run: () => game.openReport(o) },
-      { label: 'Walk here', foot: true, run: () => walkFirst(V(o.mesh.position.x, 0, o.mesh.position.z)) }];
+      { label: 'Inspect', foot: true, run: () => showInspect(personWords(o), V(p.x, p.y + (o.name ? o.name.offset.y : 2), p.z), 30) }, // (over their name tag)
+      { label: 'Walk here', foot: true, run: () => walkFirst(V(p.x, 0, p.z)) }];
   }
   if (t.kind === 'ground' || t.kind === 'thing' || t.kind === 'shore') { // (Dig farm field: carrying a hoe, placeables.js)
     return [...(t.kind === 'ground' && t.point ? digActions(t.point) : []), { label: 'Walk here', foot: true, run: () => walkToTarget(t) }];
   }
   if (t.kind === 'tree' || t.kind === 'stump' || t.kind === 'oldStump') {
-    const what = t.kind, walkHere = { label: 'Walk here', foot: true, run: () => walkFirst(V(t.x + 1.2, 0, t.z)) };
-    if (t.young) return [{ label: `Grown in ${stumpGrowsIn(t.idx)}`, disabled: true }, walkHere]; // (the wild grew it back, 0.2.9: too small to chop)
+    const what = t.kind, tr = trees[t.idx];
+    const walkHere = { label: 'Walk here', foot: true, run: () => walkFirst(V(t.x + 1.2, 0, t.z)) };
+    const look = inspectAt(() => treeWords(t), t.x, t.z, what === 'tree' ? 2.6 * ((tr && tr.s) || 1) : 0.9);
     const rule = CHOP[what === 'oldStump' ? 'stump' : what] || {}, tool = CHOP.tool && ITEMS[CHOP.tool];
     const has = !tool || hasTool(CHOP.tool); // (only a tool on the tool bar gets used, 0.1.17)
+    const chopNote = has ? `${(CHOP.tree || {}).seconds || 15} s` : toolNeed(CHOP.tool);
+    // too small to chop yet (the wild grew it back, 0.2.9), or a stump growing back: Chop tree, greyed, says when
+    if (t.young) return [{ label: 'Chop tree', note: readyNote(stumpGrowsIn(t.idx)), disabled: true }, look, walkHere];
     const apples = [];
     if (what === 'tree' && isApple(t.idx) && SOURCES.appleTree) { // an apple tree (0.2.9): pick its apples, one at a time
       const n = applesOn(t.idx), queued = allQueued('apple', t.idx);
-      apples.push({ label: SOURCES.appleTree.action || 'Pick apples', note: n ? `${n} left` : `Next in ${appleReadyIn(t.idx)}`, disabled: n - queued < 1,
+      apples.push({ label: SOURCES.appleTree.action || 'Pick apples', note: !n ? readyNote(appleReadyIn(t.idx)) : n - queued < 1 ? 'All on your task list' : `${n} left`, disabled: n - queued < 1,
         run: () => queueTask({ type: 'apple', idx: t.idx, x: t.x, z: t.z }) });
     }
-    // digging up a stump clears the land for good, so only in your own camp (0.2.9)
-    const chop = what === 'tree' ? { label: 'Chop tree', note: has ? `${rule.seconds || 15} s` : toolNeed(CHOP.tool), disabled: !has, run: () => queueTask({ type: 'chop', what, idx: t.idx, x: t.x, z: t.z }) }
-      : clearAction('Dig up stump', t.x, t.z, { tool: CHOP.tool, seconds: rule.seconds || 15 }, { type: 'chop', what, idx: t.idx, x: t.x, z: t.z });
-    return [...apples, chop, ...(what === 'stump' && trees[t.idx] ? [{ label: `Grows back in ${stumpGrowsIn(t.idx)}`, disabled: true }] : []), walkHere];
+    if (what === 'tree') return [...apples, { label: 'Chop tree', note: chopNote, disabled: !has, run: () => queueTask({ type: 'chop', what, idx: t.idx, x: t.x, z: t.z }) }, look, walkHere];
+    // clearing a stump clears the land for good, so only in your own camp (0.2.9)
+    const clear = clearAction('Clear stump', t.x, t.z, { tool: CHOP.tool, seconds: rule.seconds || 15 }, { type: 'chop', what, idx: t.idx, x: t.x, z: t.z });
+    return [clear, ...(what === 'stump' && tr ? [{ label: 'Chop tree', note: readyNote(stumpGrowsIn(t.idx)), disabled: true }] : []), look, walkHere];
   }
-  if (t.kind === 'shrub') { // a bush with no berries (0.2.9): dug up in your camp
+  if (t.kind === 'shrub') { // a bush with no berries (0.2.9): cleared in your camp
     const rule = clearRule('bush');
-    return [...(rule ? [clearAction(rule.action || 'Dig up bush', t.x, t.z, rule, { type: 'clear', what: 'shrub', idx: t.idx, x: t.x, z: t.z })] : []),
+    return [...(rule ? [clearAction(rule.action || 'Clear bush', t.x, t.z, rule, { type: 'clear', what: 'shrub', idx: t.idx, x: t.x, z: t.z })] : []),
+      inspectAt(() => 'Bush · no berries grow on it', t.x, t.z, 1.1),
       { label: 'Walk here', foot: true, run: () => walkFirst(V(t.x + 1.1, 0, t.z)) }];
   }
   if (t.kind === 'rock') {
     const r = rocks[t.idx], rule = MINE[r.boulder ? 'boulder' : 'rock'] || {}, tool = MINE.tool && ITEMS[MINE.tool];
     const has = !tool || hasTool(MINE.tool);
+    const look = inspectAt(() => rockWords(r), r.x, r.z, r.r + 0.6);
     const walk = { label: 'Walk here', foot: true, run: () => walkFirst(V(r.x + r.r + 0.6, 0, r.z)) };
-    const breakUp = r.boulder && clearRule('boulder') ? [clearAction(clearRule('boulder').action || 'Break up boulder', r.x, r.z, clearRule('boulder'), { type: 'clear', what: 'boulder', idx: t.idx, x: r.x, z: r.z })] : []; // (in your camp, 0.2.9)
-    if (r.state === 'mined') return [{ label: `Mine again in ${growsBackIn(r.since, MINE.regrowDays || 3)}`, disabled: true }, ...breakUp, walk];
-    return [{ label: r.boulder ? 'Mine boulder' : 'Break rock', note: has ? `${rule.seconds || 10} s` : toolNeed(MINE.tool), disabled: !has,
-      run: () => queueTask({ type: 'mine', idx: t.idx, x: r.x, z: r.z }) }, ...breakUp, walk];
+    const clear = r.boulder && clearRule('boulder') ? [clearAction(clearRule('boulder').action || 'Clear boulder', r.x, r.z, clearRule('boulder'), { type: 'clear', what: 'boulder', idx: t.idx, x: r.x, z: r.z })] : []; // (in your camp, 0.2.9)
+    const label = r.boulder ? 'Mine boulder' : 'Mine rock'; // (0.2.16: getting stones is always Mine; it was Break rock)
+    if (r.state === 'mined') return [{ label, note: readyNote(growsBackIn(r.since, MINE.regrowDays || 3)), disabled: true }, ...clear, look, walk];
+    return [{ label, note: has ? `${rule.seconds || 10} s` : toolNeed(MINE.tool), disabled: !has, run: () => queueTask({ type: 'mine', idx: t.idx, x: r.x, z: r.z }) }, ...clear, look, walk];
   }
   if (t.kind === 'self') {
     const rest = you.stats && you.stats.rest != null ? Math.round(you.stats.rest) : null;
@@ -437,20 +486,23 @@ function thingActions(t) {
     const def = PLANTS[t.plant], c = plants[t.plant].clumps[t.i], fast = def.tool && hasTool(def.tool);
     const ready = plantReady(c), noTool = def.toolNeeded && !fast; // (toolNeeded: it can't be done by hand, like mining an ore vein)
     const rule = clearRule(t.plant); // grass can be cleared in your camp (0.2.9)
+    const wait = ready ? '' : readyNote(growsIn(c));
     return [{ label: def.action || 'Cut', disabled: !ready || noTool,
-      note: !ready ? `Grows back in ${growsIn(c)}` : noTool ? toolWhy(def.tool) : fast ? `${def.toolSeconds || def.seconds} s` : `${def.seconds} s${def.tool ? ` · faster with a ${ITEMS[def.tool].name.toLowerCase()}` : ''}`,
+      note: wait || (noTool ? toolNeed(def.tool) : `${fast ? def.toolSeconds || def.seconds : def.seconds} s`), // (the knife tip is in Inspect)
       run: () => queueTask({ type: 'cut', plant: t.plant, i: t.i, x: t.x, z: t.z }) },
-      ...(def.seeds ? [{ label: def.seeds.action || 'Gather seeds', note: ready ? `${def.seeds.seconds || 3} s` : '', disabled: !ready, // (0.2.12: grass seeds, grown on a farm field)
+      ...(def.seeds ? [{ label: def.seeds.action || 'Gather seeds', note: wait || `${def.seeds.seconds || 3} s`, disabled: !ready, // (0.2.12: grass seeds, grown on a farm field)
         run: () => queueTask({ type: 'cut', plant: t.plant, i: t.i, x: t.x, z: t.z, do: 'seeds' }) }] : []),
       ...(rule ? [clearAction(rule.action || 'Clear', t.x, t.z, rule, { type: 'clear', what: 'plant', plant: t.plant, idx: t.i, x: t.x, z: t.z })] : []),
+      inspectAt(() => plantWords(def, c), t.x, t.z, 1.1),
       { label: 'Walk here', foot: true, run: () => walkFirst(V(t.x + 0.7, 0, t.z)) }];
   }
   if (t.kind === 'item') {
-    const it = t.item;
+    const it = t.item, I = ITEMS[it.kind];
     const chopIt = CHOP[it.kind] && CHOP.tool;
-    return [{ label: `Pick up ${ITEMS[it.kind].name.toLowerCase()}`, note: it.uses != null ? `${it.uses} ${it.uses === 1 ? 'use' : 'uses'} left` : '', run: () => queueTask({ type: 'pickup', id: it.id }) },
+    return [{ label: `Pick up ${I.name.toLowerCase()}`, note: it.uses != null ? `${it.uses} ${it.uses === 1 ? 'use' : 'uses'} left` : '', run: () => queueTask({ type: 'pickup', id: it.id }) },
       ...(chopIt ? [{ label: 'Chop into sticks', note: hasTool(CHOP.tool) ? `${CHOP[it.kind].seconds || 8} s` : toolNeed(CHOP.tool), disabled: !hasTool(CHOP.tool),
         run: () => queueTask({ type: 'chop', what: it.kind, id: it.id, x: it.x, z: it.z }) }] : []),
+      inspectAt(() => `${I.name} · ${it.uses != null ? `${it.uses} ${it.uses === 1 ? 'use' : 'uses'} left` : `weighs ${fmt(I.weight)}`}`, it.x, it.z, 0.5),
       { label: 'Walk here', foot: true, run: () => walkFirst(V(it.x, 0, it.z)) }];
   }
   if (t.kind === 'use') {
@@ -463,14 +515,21 @@ function thingActions(t) {
     if (harvests(src)) {
       const b = berryBushes[task.bush];
       const ready = !b || ripe(b), rule = b && clearRule('bush');
-      return [{ label: src.action || `Pick ${ITEMS[Object.keys(src.harvest)[0]].plural.toLowerCase()}`, note: ready ? (b ? `${berriesOn(b)} left` : '') : `Next in ${readyIn(b)}`,
-        disabled: !ready, run: () => queueTask(task) },
-        ...(rule ? [clearAction(rule.action || 'Dig up bush', b.position.x, b.position.z, rule, { type: 'clear', what: 'bush', idx: task.bush, x: b.position.x, z: b.position.z })] : []), // (in your camp, 0.2.9)
+      const queued = b ? allTasks().filter((q) => q.type === 'use' && q.bush === task.bush).length : 0;
+      const n = b ? berriesOn(b) : 0;
+      return [{ label: src.action || `Pick ${ITEMS[Object.keys(src.harvest)[0]].plural.toLowerCase()}`,
+        note: !b ? '' : !ready ? readyNote(readyIn(b)) : n - queued < 1 ? 'All on your task list' : `${n} left`,
+        disabled: !ready || (!!b && n - queued < 1), run: () => queueTask(task) },
+        ...(rule ? [clearAction(rule.action || 'Clear bush', b.position.x, b.position.z, rule, { type: 'clear', what: 'bush', idx: task.bush, x: b.position.x, z: b.position.z })] : []), // (in your camp, 0.2.9)
+        ...(b ? [inspectAt(() => bushWords(src, b), b.position.x, b.position.z, 1.2)] : []),
         walkHere];
     }
     const F = src.fish, has = F && hasTool(F.tool);
-    return [{ label: src.action || `Use ${src.name.toLowerCase()}`, run: () => queueTask(task) },
-      ...(F ? [{ label: F.action, note: has ? '' : toolNeed(F.tool), disabled: !has, run: () => queueTask({ type: 'fish' }) }] : []),
+    const ponder = () => `${src.name} · ${(src.action || 'use').toLowerCase()} here${F ? `, or fish with ${withTool(F.tool)}` : ''}`;
+    const at = task.water ? shorePointToward(player.position) : V(task.x, 0, task.z);
+    return [{ label: src.action || `Use ${src.name.toLowerCase()}`, note: `${src.seconds} s`, run: () => queueTask(task) },
+      ...(F ? [{ label: F.action, note: has ? `${F.seconds} s` : toolNeed(F.tool), disabled: !has, run: () => queueTask({ type: 'fish' }) }] : []),
+      inspectAt(ponder, at.x, at.z, 0.8),
       walkHere];
   }
   return [];
@@ -478,7 +537,7 @@ function thingActions(t) {
 function openMenuAt(px, py, known) {
   if (ui.mode !== 'world' || !player || you.dead || paused || placing.on) return false;
   const t = known || pickTarget(px, py);
-  if (t && t.kind === 'item' && queuedItem(t.item.id)) { closeMenu(); showTag('Already in your task list', headTop(), 2); return true; } // till it's done or taken off the list
+  if (t && t.kind === 'item' && queuedItem(t.item.id)) { closeMenu(); showTag('Already on your task list', headTop(), 2); return true; } // till it's done or taken off the list
   const acts = menuActions(t);
   hideHint(); // the tip has done its job once you've tapped something
   if (!acts.length) { closeMenu(); return false; }

@@ -18,11 +18,11 @@ import { flatReach, groundUnder, groundY, landAsMade, levelFor, POND, pondShape,
 import { addSpot, BUSH_COLOURS, crownGeoB, interactive, removeSpotNear, roomAt, WALK_THROUGH } from './nature.js';
 import { drawPlant, plants, PLANTS } from './plants.js';
 import { bushHolds, crownSurface, DETAILS, growEvery, liftNear } from './world-build.js';
-import { $, buildItem, campfireModel, countLabel, harvests, ITEMS, RECIPES, shadowsOn, SOURCES } from './items.js';
+import { $, buildItem, campfireModel, countLabel, harvests, ITEMS, RECIPES, shadowsOn, SOURCES, withA } from './items.js';
 import { disposeMaterials, HIP_Y, setArm } from './people.js';
 import { HIT_BOX, HIT_MAT, itemViews } from './world-items.js';
 import {
-  addToCarry, carryNo, drawCarry, drawHeld, hasTool, headTop, player, showGain, showTag, takeFromCarry,
+  addToCarry, carryNo, drawCarry, drawHeld, hasTool, headTop, player, showGain, showInspect, showTag, takeFromCarry,
   toolNeed, toolWhy, you,
 } from './you.js';
 import { slowness, spendEnergy } from './needs.js';
@@ -163,6 +163,8 @@ function timeLeft(ms) {
   if (h >= 24) return `${Math.floor(h / 24)} d${h % 24 ? ` ${h % 24} h` : ''}`; // days for a claim's fire (holds 7 days)
   return `${h} h${m % 60 ? ` ${m % 60} min` : ''}`;
 }
+// what Inspect says about a placed thing: its name, then how it's doing ("Campfire · burning · 2 h of fuel (holds 7 d)")
+const placedWords = (th) => { const st = fireState(th); return st ? `${PLACEABLES[th.kind].name} · ${st.charAt(0).toLowerCase()}${st.slice(1)}` : PLACEABLES[th.kind].name; };
 function fireState(th) {
   const f = PLACEABLES[th.kind].fire;
   if (!th.built) return 'Not built yet';
@@ -181,8 +183,8 @@ export const placedName = (th) => {
   if (P.bed && bedSleepers(th).length) return `${P.name} · someone's asleep in it`; // a bed in use (0.2.5)
   if (!P.fire) return P.name;
   const left = fuelLeft(th);
-  if (claimOn(th)) return `${claimName(th)} · ${timeLeft(left)} left`;
-  return isLit(th) ? `${P.name} · lit · ${timeLeft(left)} left` : `${P.name} · ${left > 0 ? `${timeLeft(left)} of fuel` : 'no fuel'}`;
+  if (claimOn(th)) return `${claimName(th)} · ${timeLeft(left)} of fuel`; // (fuel said one way, 0.2.16: it was "45 min left" here)
+  return isLit(th) ? `${P.name} · lit · ${timeLeft(left)} of fuel` : `${P.name} · ${left > 0 ? `${timeLeft(left)} of fuel` : 'no fuel'}`;
 };
 
 /* ---------- seats round it, and where you stand to use it ---------- */
@@ -813,7 +815,7 @@ Object.assign(TASK_KINDS, {
         startAction({ pose: 'bend', seconds: th.built ? 2 : 0.9, mid: () => sendNow({ t: 'unplace', id: th.id }) });
       });
     },
-    name: (t, now) => { const th = placed.get(t.id); if (!th) return now ? 'Picking it up' : 'Pick it up'; const n = PLACEABLES[th.kind].name.toLowerCase(); return th.built ? (now ? 'Packing up' : 'Pack up') : (now ? `Picking up ${n}` : `Pick up ${n}`); },
+    name: (t, now) => { const th = placed.get(t.id); return !now ? 'Pack up' : th ? `Packing up the ${PLACEABLES[th.kind].name.toLowerCase()}` : 'Packing it up'; }, // (built or not, 0.2.16)
     spot: placedSpot,
   },
   // taking a built one apart: its parts land on the ground round it (the server says what)
@@ -826,7 +828,7 @@ Object.assign(TASK_KINDS, {
         startAction({ pose: 'kneel', seconds: 3, mid: () => sendNow({ t: 'apart', id: th.id }) });
       });
     },
-    name: (t, now) => (now ? 'Taking apart' : 'Take apart'),
+    name: (t, now) => { const th = placed.get(t.id); return !now ? 'Take apart' : th ? `Taking apart the ${PLACEABLES[th.kind].name.toLowerCase()}` : 'Taking it apart'; },
     spot: placedSpot,
   },
   // a fire: add sticks, light it, put it out
@@ -974,9 +976,11 @@ export function placedActions(th) {
   const P = PLACEABLES[th.kind], name = P.name.toLowerCase();
   if (P.madeWith) return fieldActions(th); // a farm field (0.1.18)
   const walkHere = { label: 'Walk here', foot: true, run: () => walkFirst(V(th.x + P.solid + 0.8, 0, th.z)) };
-  if (!th.built) {
+  const look = { label: 'Inspect', foot: true, run: () => showInspect(placedWords(th), V(th.x, groundY(th.x, th.z) + 1.1, th.z)) };
+  if (!th.built) { // (0.2.16: Pack up, the same as once it's built; it was "Pick up campfire")
+    const no = carryNo({ [P.item]: 1 });
     return [{ label: `Build ${name}`, note: `${P.buildSeconds} s`, run: () => queueTask({ type: 'build', id: th.id }) },
-      { label: `Pick up ${name}`, note: 'Not built yet', run: () => queueTask({ type: 'unplace', id: th.id }) }, walkHere];
+      { label: 'Pack up', disabled: !!no, note: no || 'Into your inventory', run: () => queueTask({ type: 'unplace', id: th.id }) }, look, walkHere];
   }
   const out = [];
   const F = P.fire, lit = !!F && isLit(th);
@@ -999,7 +1003,7 @@ export function placedActions(th) {
   if (here.length && (!F || lit)) {
     out.push({ label: P.craftLabel, sub: here.map((r) => {
       const why = cantMake(r) === 'Not here' ? '' : cantMake(r); // not here yet is fine: you walk over first
-      return { label: recipeName(r), note: why, disabled: !!why, run: () => queueTask({ type: 'make', id: th.id, recipe: r.id }) };
+      return { label: makeWords(r, false), note: why, disabled: !!why, run: () => queueTask({ type: 'make', id: th.id, recipe: r.id }) }; // ("Cook fish", the same as the task list)
     }) });
   }
   if (P.seats && (!F || lit)) out.push({ label: F ? 'Sit by the fire' : `Sit by the ${name}`, run: () => queueTask({ type: 'sit', id: th.id }) });
@@ -1020,7 +1024,7 @@ export function placedActions(th) {
     out.push({ label: 'Pack up', disabled: !!no, note: no || (F && fuelLeft(th) > 0 ? 'Fuel left is lost' : 'Into your inventory'), run: () => queueTask({ type: 'unplace', id: th.id }) });
     out.push({ label: 'Take apart', disabled: full || !!busy, note: full ? 'Empty it first' : busy || takeApartNote(th), run: () => queueTask({ type: 'apart', id: th.id }) });
   }
-  out.push({ label: 'Inspect', foot: true, run: () => showTag(fireState(th) || P.name, V(th.x, groundY(th.x, th.z) + 1.1, th.z), 2, 5) }, walkHere);
+  out.push(look, walkHere);
   return out;
 }
 // what taking it apart gives back: its recipe's parts, less what burns once a fire has been lit
@@ -1043,6 +1047,9 @@ export function stationNear(kind) {
   }
   return null;
 }
+// what making a recipe at a station is called, in its tap menu row and the task list: its own words in recipes.json
+// ("Cook fish", "Cooking fish"), else Make and its name
+export const makeWords = (r, now) => (now ? r.verb || `Making ${withA(recipeName(r).toLowerCase())}` : r.action || `Make ${recipeName(r).toLowerCase()}`);
 Object.assign(TASK_KINDS, {
   // making a recipe here, like cooking on the fire: walk over, then make it
   make: {
@@ -1056,7 +1063,7 @@ Object.assign(TASK_KINDS, {
         make(r);
       });
     },
-    name: (t, now) => { const r = RECIPES.find((x) => x.id === t.recipe), n = r ? recipeName(r).toLowerCase() : 'it'; return now ? `Making ${n}` : `Make ${n}`; },
+    name: (t, now) => { const r = RECIPES.find((x) => x.id === t.recipe); return r ? makeWords(r, now) : now ? 'Making it' : 'Make it'; },
     spot: placedSpot,
   },
 });
@@ -1065,7 +1072,7 @@ Object.assign(TASK_KINDS, {
    A farm field is a placed thing dug with its tool (the stone hoe, on the tool bar), only in your own camp, with no
    building. Seeds planted on it grow by themselves (rules.js cropGrowth, the same on the server): a sprout, then a young
    bush that gets bigger, then a grown one, picked like its "like" source (a wild berry bush: holds 5, grow back, the
-   knife picks 2). Flatten field (the hoe again) takes the field away, and whatever grew on it. The server decides
+   knife picks 2). Flatten farm field (the hoe again) takes the field away, and whatever grew on it. The server decides
    (dig, flatten, plant and harvest in server/src/actions.js); the game shows it straight away and is put right if not. */
 const cropOf = (th) => (th.crop && CROPS[th.crop.kind]) || null;
 export const cropK = (th) => { const def = cropOf(th); return def ? cropGrowth(th.crop.at, def.growMs, Date.now()) : 0; }; // how grown, 0 to 1
@@ -1098,16 +1105,16 @@ function cropNextIn(th) {
   const src = cropOf(th).like, b = cropPickFrom({ crop: { ...th.crop } }); // (a copy: only working it out)
   return b[1] == null ? '1 min' : timeLeft(Math.max(60000, b[1] + growEvery(src) - Date.now()));
 }
-// what it is right now, for Inspect: "Berry bush sprout · grown in 18 h", "Berry bush · 3 berries"
+// what it is right now, for Inspect: "Berry bush sprout · ready in 18 h", "Berry bush · 3 berries" (the menu's words: 0.2.16)
 export function fieldState(th) {
   const def = cropOf(th);
-  if (!def) return 'Dug and ready for seeds';
+  if (!def) return `${PLACEABLES[th.kind].name} · dug and ready for seeds`;
   const stage = cropStage(cropK(th)), name = def.name, kind = Object.keys(def.like.harvest)[0];
-  if (stage !== 'grown') return `${stage === 'sprout' ? `${name} sprout` : `Young ${name.toLowerCase()}`} · grown in ${cropGrownIn(th)}`;
+  if (stage !== 'grown') return `${stage === 'sprout' ? `${name} sprout` : `Young ${name.toLowerCase()}`} · ready in ${cropGrownIn(th)}`;
   if (cropIsStump(th)) return `${name} stump · grows back in ${stumpBackIn(th)}`;
   const n = cropBerriesNow(th);
-  if (def.like.plant) return n ? `${name} · ready to cut` : `${name} · grows back in ${cropNextIn(th)}`; // (tall grass, 0.2.12)
-  return n ? `${name} · ${countLabel(kind, n).toLowerCase()}` : `${name} · next ${ITEMS[kind].name.toLowerCase()} in ${cropNextIn(th)}`;
+  if (def.like.plant) return n ? `${name} · ready to cut` : `${name} · ready to cut in ${cropNextIn(th)}`; // (tall grass, 0.2.12)
+  return n ? `${name} · ${countLabel(kind, n).toLowerCase()}` : `${name} · next ${ITEMS[kind].name.toLowerCase()} ready in ${cropNextIn(th)}`;
 }
 
 // drawing a crop: built once per field (the same look every time, from its own random numbers), then shown as it grows
@@ -1343,7 +1350,7 @@ Object.assign(TASK_KINDS, {
       goNear(th, () => {
         if (!placed.has(th.id)) { nextTask(); return; }
         face(th.x, th.z);
-        showTag('Flattening the field…', headTop(), 2, P.flattenSeconds * slowness() + 0.3);
+        showTag(`${TASK_KINDS.flatten.name(t, true)}…`, headTop(), 2, P.flattenSeconds * slowness() + 0.3); // (the task list's words)
         game.tagLabel.busy = true;
         startAction({ pose: 'chop', seconds: P.flattenSeconds, tool: P.madeWith,
           tick: (k) => { th.view.scale.y = 1 - 0.6 * k; },
@@ -1351,7 +1358,7 @@ Object.assign(TASK_KINDS, {
           end: () => { th.flatAt = Date.now(); spendEnergy('dig'); sendNow({ t: 'flatten', id: th.id }); } });
       });
     },
-    name: (t, now) => (now ? 'Flattening the field' : 'Flatten field'),
+    name: (t, now) => { const th = placed.get(t.id), n = th ? PLACEABLES[th.kind].name.toLowerCase() : 'farm field'; return now ? `Flattening the ${n}` : `Flatten ${n}`; },
     spot: placedSpot,
   },
   // planting seeds on an empty field: it starts growing straight away
@@ -1389,7 +1396,7 @@ Object.assign(TASK_KINDS, {
       const th = placed.get(t.id), def = th && cropOf(th);
       if (!def) { nextTask(); return; }
       const src = def.like, sd = src.plant && t.do === 'seeds' ? src.seeds : null, gets = sd ? sd.gives : src.harvest, kind = Object.keys(gets)[0]; // (tall grass: its seeds, 0.2.12)
-      const no = () => (cropK(th) < 1 ? 'Not grown yet' : cropIsStump(th) ? "It's a stump, growing back" : cropBerriesNow(th) < 1 ? (src.plant ? `Grows back in ${cropNextIn(th)}` : `Next ${ITEMS[kind].name.toLowerCase()} in ${cropNextIn(th)}`) : carryNo({ [kind]: 1 }));
+      const no = () => (cropK(th) < 1 ? `Ready in ${cropGrownIn(th)}` : cropIsStump(th) ? `Ready in ${stumpBackIn(th)}` : cropBerriesNow(th) < 1 ? `Ready in ${cropNextIn(th)}` : carryNo({ [kind]: 1 }));
       if (no()) { showTag(no(), headTop(), 2); nextTask(); return; }
       goNear(th, () => {
         if (!placed.has(th.id) || !cropOf(th) || no()) { if (cropOf(th)) showTag(no(), headTop(), 2); nextTask(); return; }
@@ -1438,7 +1445,7 @@ Object.assign(TASK_KINDS, {
       if (!def || !def.tree) { nextTask(); return; }
       if (CHOPPING.tool && !hasTool(CHOPPING.tool)) { showTag(toolWhy(CHOPPING.tool), headTop(), 2); nextTask(); return; }
       const no = () => (!placed.has(th.id) || !cropOf(th) ? 'gone' : t.do === 'dig' ? (cropIsStump(th) ? '' : 'Chop it down first')
-        : cropK(th) < 1 ? 'Not grown yet' : cropIsStump(th) ? "It's a stump, growing back" : '');
+        : cropK(th) < 1 ? `Ready in ${cropGrownIn(th)}` : cropIsStump(th) ? `Ready in ${stumpBackIn(th)}` : '');
       if (no()) { if (no() !== 'gone') showTag(no(), headTop(), 2); nextTask(); return; }
       goNear(th, () => {
         if (no()) { if (no() !== 'gone') showTag(no(), headTop(), 2); nextTask(); return; }
@@ -1448,13 +1455,15 @@ Object.assign(TASK_KINDS, {
         startAction({ pose: 'chop', seconds: rule.seconds || 10, tool: CHOPPING.tool, end: () => { spendEnergy('chop'); sendNow({ t: 'treeCrop', id: th.id, do: t.do }); } });
       });
     },
-    name: (t, now) => (t.do === 'dig' ? (now ? 'Digging up a stump' : 'Dig up stump') : (now ? 'Chopping a tree' : 'Chop tree')),
+    name: (t, now) => (t.do === 'dig' ? (now ? 'Clearing a stump' : 'Clear stump') : (now ? 'Chopping a tree' : 'Chop tree')), // (Clear, like every way of clearing land: 0.2.16)
     spot: placedSpot,
   },
 });
-// a farm field's tap menu: plant seeds, how long it has to grow, or pick what grew; flatten it; Inspect and Walk here
+// a farm field's tap menu: plant seeds, pick what grew (greyed with "Ready in" while it grows), flatten it; Inspect and
+// Walk here. 0.2.16: a growing crop or a stump shows its own action greyed, saying when, like everything out in the wild
 export function fieldActions(th) {
   const P = PLACEABLES[th.kind], def = cropOf(th), out = [];
+  const pickLabel = (src) => src.action || `Pick ${ITEMS[Object.keys(src.harvest)[0]].plural.toLowerCase()}`;
   if (!def) { // seeds that grow here: one Plant for each kind you carry (or one that says you have none)
     const all = Object.values(CROPS).filter((c) => c.on === th.kind), mine = all.filter((c) => you.carry[c.seed] > 0);
     for (const c of mine) {
@@ -1463,28 +1472,29 @@ export function fieldActions(th) {
         run: () => queueTask({ type: 'plant', id: th.id, seed: c.seed }) });
     }
     if (!mine.length && all.length) out.push({ label: all.length === 1 ? `Plant ${ITEMS[all[0].seed].plural.toLowerCase()}` : 'Plant seeds', note: 'You have no seeds', disabled: true, run: () => {} });
-  } else if (cropK(th) < 1) out.push({ label: `Grown in ${cropGrownIn(th)}`, disabled: true, run: () => {} });
-  else if (def.tree && cropIsStump(th)) { // a tree on it, chopped down (0.2.9): dig up its stump (your camp only), or let it grow back
+  } else if (cropK(th) < 1) out.push({ label: pickLabel(def.like), note: `Ready in ${cropGrownIn(th)}`, disabled: true, run: () => {} }); // still growing
+  else if (def.tree && cropIsStump(th)) { // a tree on it, chopped down (0.2.9): clear its stump (your camp only), or let it grow back
     const c = claimAt(th.x, th.z), mine = !!c && claimMine(c), axe = !CHOPPING.tool || hasTool(CHOPPING.tool);
-    out.push({ label: 'Dig up stump', note: !mine ? 'Only in your camp' : axe ? `${(CHOPPING.stump || {}).seconds || 10} s` : toolNeed(CHOPPING.tool), disabled: !mine || !axe,
+    out.push({ label: 'Clear stump', note: !mine ? 'Only in your camp' : axe ? `${(CHOPPING.stump || {}).seconds || 10} s` : toolNeed(CHOPPING.tool), disabled: !mine || !axe,
       run: () => queueTask({ type: 'treeCrop', id: th.id, do: 'dig' }) },
-    { label: `Grows back in ${stumpBackIn(th)}`, disabled: true, run: () => {} });
+    { label: 'Chop tree', note: `Ready in ${stumpBackIn(th)}`, disabled: true, run: () => {} });
   } else if (def.like.plant) { // tall grass (0.2.12): cut it, or gather its seeds, just like a wild clump
     const src = def.like, n = cropBerriesNow(th), queued = allTasks().filter((q) => q.type === 'harvest' && q.id === th.id).length, fast = src.tool && hasTool(src.tool);
+    const wait = n < 1 ? `Ready in ${cropNextIn(th)}` : '';
     out.push({ label: src.action, disabled: n - queued < 1, run: () => queueTask({ type: 'harvest', id: th.id }),
-      note: n < 1 ? `Grows back in ${cropNextIn(th)}` : fast ? `${src.toolSeconds || src.seconds} s` : `${src.seconds} s${src.tool && ITEMS[src.tool] ? ` · faster with a ${ITEMS[src.tool].name.toLowerCase()}` : ''}` });
-    if (src.seeds) out.push({ label: src.seeds.action, note: n < 1 ? '' : `${src.seeds.seconds} s`, disabled: n - queued < 1, run: () => queueTask({ type: 'harvest', id: th.id, do: 'seeds' }) });
+      note: wait || `${fast ? src.toolSeconds || src.seconds : src.seconds} s` }); // (the knife tip is in Inspect)
+    if (src.seeds) out.push({ label: src.seeds.action, note: wait || `${src.seeds.seconds} s`, disabled: n - queued < 1, run: () => queueTask({ type: 'harvest', id: th.id, do: 'seeds' }) });
   } else {
-    const src = def.like, kind = Object.keys(src.harvest)[0], n = cropBerriesNow(th);
+    const src = def.like, n = cropBerriesNow(th);
     const queued = allTasks().filter((q) => q.type === 'harvest' && q.id === th.id).length;
-    out.push({ label: src.action || `Pick ${ITEMS[kind].plural.toLowerCase()}`, note: n ? `${n} left` : `Next in ${cropNextIn(th)}`, disabled: n - queued < 1,
+    out.push({ label: pickLabel(src), note: n ? (n - queued < 1 ? 'All on your task list' : `${n} left`) : `Ready in ${cropNextIn(th)}`, disabled: n - queued < 1,
       run: () => queueTask({ type: 'harvest', id: th.id }) });
     if (def.tree) { const axe = !CHOPPING.tool || hasTool(CHOPPING.tool); out.push({ label: 'Chop tree', note: axe ? `${(CHOPPING.tree || {}).seconds || 10} s` : toolNeed(CHOPPING.tool), disabled: !axe, run: () => queueTask({ type: 'treeCrop', id: th.id, do: 'chop' }) }); }
   }
   const has = hasTool(P.madeWith);
-  out.push({ label: 'Flatten field', note: !has ? toolNeed(P.madeWith) : def ? `The ${def.name.toLowerCase()} is lost` : `${P.flattenSeconds} s`, disabled: !has,
+  out.push({ label: `Flatten ${P.name.toLowerCase()}`, note: !has ? toolNeed(P.madeWith) : def ? `The ${def.name.toLowerCase()} is lost` : `${P.flattenSeconds} s`, disabled: !has,
     run: () => queueTask({ type: 'flatten', id: th.id }) });
-  out.push({ label: 'Inspect', foot: true, run: () => showTag(fieldState(th), V(th.x, groundY(th.x, th.z) + 1.1, th.z), 2, 5) },
+  out.push({ label: 'Inspect', foot: true, run: () => showInspect(fieldState(th), V(th.x, groundY(th.x, th.z) + 1.1, th.z)) },
     { label: 'Walk here', foot: true, run: () => walkFirst(P.walkOver ? V(th.x, 0, th.z) : V(th.x + P.solid + 0.8, 0, th.z)) }); // (onto it: it's walked over)
   return out;
 }
