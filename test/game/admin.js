@@ -10,6 +10,7 @@ import { daysSpan } from './rules.js';
 import { app, camera, DATA, SETTINGS, VERSION_LABEL } from './core.js';
 import { pondShape, terrain, WALK_LIMIT } from './land.js';
 import { berryBushes, rocks, trees } from './nature.js';
+import { plantReady, plants } from './plants.js';
 import { APPLES, applesOn, berriesOn, bushHolds, CHOP, drawBerries, MINE } from './world-build.js';
 import { $, countLabel, groupOf, GROUPS, harvests, ITEMS, RECIPES, SOURCES, STAT, STATS } from './items.js';
 import { world } from './world-items.js';
@@ -523,6 +524,8 @@ function drawCounts() {
     ['Boulders', `${n(rocks, (r) => r.boulder && r.state !== 'gone')} (${n(rocks, (r) => r.boulder && r.state === 'mined')} mined)`],
     ['Rocks', `${n(rocks, (r) => !r.boulder && r.state !== 'gone')} (${n(rocks, (r) => !r.boulder && r.state === 'gone')} broken)`],
     ['Berry bushes', `${bushes.length} (${n(bushes, (b) => berriesOn(b) < bushHolds(SOURCES[b.userData.source] || {}))} picked)`],
+    // every kind of plant (tall grass, and any added later, like a reed bed or an ore vein) comes with its own line (6 Dec 2026)
+    ...Object.entries(plants).map(([k, P]) => { const up = P.clumps.filter((c) => !c.cleared); return [P.def.name || k, `${up.length} (${n(up, (c) => !plantReady(c))} growing back)`]; }),
     ...Object.entries(fires).map(([k, c]) => [PLACEABLES[k] ? `${PLACEABLES[k].name}s` : k, PLACEABLES[k] && PLACEABLES[k].madeWith ? `${c} (${planted[k] || 0} planted)`
       : PLACEABLES[k] && PLACEABLES[k].store ? `${c} (${holding[k] || 0} with things in)` : PLACEABLES[k] && PLACEABLES[k].bed ? `${c} (${slept[k] || 0} slept in)` : String(c)]),
     ['Loose items', `${world.items.length}`]];

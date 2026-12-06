@@ -1898,7 +1898,7 @@ async def craft_mat():
         await a.evaluate("[...document.querySelectorAll('#foundChips .craft-chip')].find((c) => c.textContent.startsWith('Food ')).click()"); await a.wait_for_timeout(300)
         food = await a.evaluate("[...document.querySelectorAll('#foundList .found-row')].map((r) => [r.dataset.recipe, r.classList.contains('missing')])")
         inview = await a.evaluate("(() => { const r = document.getElementById('foundChips').getBoundingClientRect(), c = document.querySelector('#foundChips .craft-chip.on').getBoundingClientRect(); return [c.left >= r.left - 1 && c.right <= r.right + 1, document.querySelector('#foundChips .craft-chip.on').textContent]; })()")
-        expect(inview == [True, 'Food 1'], f'the picked heading slides into sight in its row ({inview})')
+        expect(inview == [True, 'Food 1'], f'the picked heading is in sight (the headings wrap onto more lines) ({inview})')
         await a.click(row('cooked-fish')); await a.wait_for_timeout(300)
         why = await a.evaluate("document.getElementById('matWhy').textContent")
         expect(food == [['cooked-fish', True]] and await a.evaluate(said) == 'Cooked fish' and why == 'Still need 1 raw fish, then cook it at a lit campfire' and await a.evaluate("document.getElementById('matMake').disabled"),
@@ -2899,7 +2899,90 @@ async def grass_field():
         expect(not W.errors, f'no errors ({W.errors[:3]})')
 
 
-CHECKS = {'layout': layout, 'flat_rows': flat_rows, 'smoke': smoke, 'menu': menu, 'line': line, 'walking': walking, 'grass_and_tools': grass_and_tools, 'collapse': collapse, 'screens': screens, 'new_home': new_home, 'strolling': strolling, 'tasks_away': tasks_away, 'regions': regions, 'pond': pond, 'campfire': campfire, 'mining': mining, 'admin_tools': admin_tools, 'reset_all': reset_all, 'restore': restore, 'claims': claims, 'societies': societies, 'guards': guards, 'maintenance': maintenance, 'reconnect': reconnect, 'errors': errors, 'crowd': crowd, 'fishing': fishing, 'bagdrag': bagdrag, 'task_list': task_list, 'tool_bar': tool_bar, 'glow': glow, 'admin_login': admin_login, 'admin_people': admin_people, 'admin_mode': admin_mode, 'admin_taps': admin_taps, 'live_items_game': live_items_game, 'craft_mat': craft_mat, 'admin_items': admin_items, 'admin_follow': admin_follow, 'admin_extras': admin_extras, 'admin_phone': admin_phone, 'loading': loading, 'sideways': sideways, 'menu_rest': menu_rest, 'tips': tips, 'placed_kinds': placed_kinds, 'parts_look': parts_look, 'ore_vein': ore_vein, 'stress': stress, 'placing_grid': placing_grid, 'farming': farming, 'leaving': leaving, 'squares': squares, 'storage': storage, 'shelter': shelter, 'wild': wild, 'grass_field': grass_field, 'server_tests': server_tests}
+async def recipes_list():
+    """The Recipes list (Luke, 6 Dec 2026): it stays three rows tall and scrolls, with a fade at the bottom while there's more;
+    the headings wrap onto more lines instead of sliding sideways; pictures are drawn as rows come near; and the inventory
+    swipes down to close from the bar at its top (a short pull springs back)."""
+    async with world(CRAFTKIT=1) as W:
+        for tag, w, h in [('phone', 390, 844), ('pc', 1280, 800)]:
+            a = await W.page(f'reclist{tag}', w, h); await join(a)
+            await a.click('#bagBtn'); await a.wait_for_timeout(300)
+            await a.click('#bagTabRecipes')
+            await a.wait_for_function("!!document.querySelector('#foundList li:first-child img.pic, #foundList li:first-child .dot')", timeout=60000)  # (pictures come as rows come near: a frame or two)
+            st = await a.evaluate("""(() => { const l = document.getElementById('foundList'), c = document.getElementById('foundChips'), rows = [...l.querySelectorAll('li')];
+              const three = rows.slice(0, 3).reduce((s, r) => s + r.offsetHeight, 0), tops = new Set([...c.children].map((x) => Math.round(x.getBoundingClientRect().top)));
+              return { h: l.clientHeight, three, more: l.scrollHeight > l.clientHeight + 20, rows: rows.length, fade: l.classList.contains('more-below'),
+                       side: c.scrollWidth - c.clientWidth, lines: tops.size, chipsW: [...c.children].reduce((s, x) => s + x.offsetWidth + 6, 0), rowW: c.clientWidth,
+                       pics: l.querySelectorAll('img.pic').length, waiting: l.querySelectorAll('span.pic[data-kind]').length }; })()""")
+            expect(abs(st['h'] - st['three']) <= 2 and st['more'] and st['fade'], f"{tag}: the list is three rows tall ({st['h']} px for {st['three']}), scrolls to the other {st['rows'] - 3}, and fades at the bottom")
+            expect(st['side'] <= 1 and (st['lines'] > 1) == (st['chipsW'] > st['rowW']), f"{tag}: the headings don't slide sideways, they go onto {st['lines']} line(s)")
+            expect(st['waiting'] > 0 and st['pics'] < st['rows'], f"{tag}: only the pictures near the top are drawn at first ({st['pics']} drawn, {st['waiting']} waiting)")
+            await a.evaluate("document.getElementById('foundList').scrollTop = 99999")
+            await a.wait_for_function("!!document.querySelector('#foundList li:last-child img.pic, #foundList li:last-child .dot') && !document.getElementById('foundList').classList.contains('more-below')", timeout=60000)
+            end = await a.evaluate("""(() => { const l = document.getElementById('foundList'), last = l.querySelector('li:last-child');
+              return { fade: l.classList.contains('more-below'), lastPic: !!last.querySelector('img.pic, .dot'), top: l.scrollTop }; })()""")
+            expect(end['top'] > 0 and not end['fade'] and end['lastPic'], f'{tag}: scrolled to the end, the fade goes and the last row has its picture ({end})')
+            await a.evaluate("[...document.querySelectorAll('#foundChips .craft-chip')].find((c) => c.textContent.startsWith('Tools ')).click()"); await a.wait_for_timeout(300)
+            expect(await a.evaluate("document.getElementById('foundList').scrollTop") == 0, f'{tag}: another heading starts the list at the top')
+            if tag == 'phone':
+                await shot(a, 'recipes-list')
+                # swipe down from the bar at the top: a short pull springs back, a long one closes it
+                g = await a.evaluate("(() => { const r = document.querySelector('#bag > .grab').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
+                async def pull(dy):
+                    await a.mouse.move(g[0], g[1]); await a.mouse.down()
+                    for k in range(1, 7): await a.mouse.move(g[0], g[1] + dy * k / 6); await a.wait_for_timeout(80)  # (slowly: a pull, not a flick)
+                    await a.mouse.up(); await a.wait_for_timeout(500)
+                await pull(30)
+                expect(await a.evaluate("document.getElementById('bag').classList.contains('open') && !document.getElementById('bag').style.transform"), 'phone: a short pull on the bar springs back')
+                await pull(260)
+                expect(await a.evaluate("!document.getElementById('bag').classList.contains('open')"), 'phone: pulling it well down closes the inventory')
+                await a.click('#bagBtn'); await a.wait_for_timeout(300)
+                await a.click('#bagTabRecipes'); await a.wait_for_timeout(300)
+                expect(await a.evaluate("document.getElementById('bagTabBag').getAttribute('aria-pressed') === 'false'"), 'phone: the tabs in its header are still taps')
+            await a.context.close()
+        expect(not W.errors, f'no errors {W.errors[:3]}')
+
+
+async def camera_back():
+    """The view stays where you put it (Luke, 6 Dec 2026: it used to glide back to your person every time they set off on a
+    task). A round button under Menu shows while it's off your person and brings it back, and so does Space on a computer.
+    While it's off them, Q and E turn round the middle of the view."""
+    gap = "(() => { const t = __pl.controls.target, p = __pl.player.position; return Math.hypot(t.x - p.x, t.z - p.z); })()"
+    btn = "!document.getElementById('backBtn').hidden"
+    async with world() as W:
+        for tag, w, h in [('pc', 1280, 800), ('phone', 390, 844)]:
+            a = await W.page(f'camback{tag}', w, h); await join(a)
+            expect(not await a.evaluate(btn) and await a.evaluate(gap) < 1, f'{tag}: the view starts on your person, with no back button')
+            await a.keyboard.down('KeyW'); await frames(a, 10); await a.keyboard.up('KeyW'); await frames(a, 8)
+            off = await a.evaluate(gap)
+            expect(off > 2 and await a.evaluate(btn), f'{tag}: W moves the view off your person ({off:.1f} m) and the back button shows')
+            t0 = await a.evaluate('[__pl.controls.target.x, __pl.controls.target.z]')
+            await a.evaluate("__pl.queueTask({ type: 'walk', x: __pl.player.position.x + 5, z: __pl.player.position.z + 4 })"); await idle(a, 60); await frames(a, 4)
+            t1 = await a.evaluate('[__pl.controls.target.x, __pl.controls.target.z]')
+            moved = ((t1[0] - t0[0]) ** 2 + (t1[1] - t0[1]) ** 2) ** 0.5
+            expect(moved < 0.3 and await a.evaluate(btn), f'{tag}: your person walking off on a task leaves the view where it was ({moved:.2f} m)')
+            if tag == 'pc':  # Q turns round the middle of the view while it's off your person
+                c0 = await a.evaluate('[__pl.camera.position.x, __pl.camera.position.z]')
+                await a.keyboard.down('KeyQ'); await frames(a, 10); await a.keyboard.up('KeyQ'); await frames(a, 8)
+                t2, c1 = await a.evaluate('[__pl.controls.target.x, __pl.controls.target.z]'), await a.evaluate('[__pl.camera.position.x, __pl.camera.position.z]')
+                swing, stay = ((c1[0] - c0[0]) ** 2 + (c1[1] - c0[1]) ** 2) ** 0.5, ((t2[0] - t1[0]) ** 2 + (t2[1] - t1[1]) ** 2) ** 0.5
+                expect(swing > 1 and stay < 0.3, f'pc: Q turns round the middle of the view ({swing:.1f} m swing, the middle moved {stay:.2f} m)')
+                await a.keyboard.press('Space')
+            else:
+                await a.tap('#backBtn')
+            await frames(a, 30)  # (each frame closes about a fifth of the gap)
+            back = await a.evaluate(gap)
+            expect(back < 1 and not await a.evaluate(btn), f"{tag}: {'Space' if tag == 'pc' else 'the back button'} brings the view back to your person ({back:.2f} m) and the button goes")
+            if tag == 'pc':  # Space while typing is just a space
+                await a.click('#sayBtn'); await a.focus('#sayInput'); await a.keyboard.down('KeyW')  # (W types in the say box, so the view doesn't move)
+                await a.keyboard.up('KeyW'); await a.keyboard.type('hi there')
+                expect(await a.evaluate("document.getElementById('sayInput').value") == 'whi there', 'pc: Space in the say box types a space')
+                await a.keyboard.press('Escape')
+            await a.context.close()
+        expect(not W.errors, f'no errors {W.errors[:3]}')
+
+
+CHECKS = {'layout': layout, 'flat_rows': flat_rows, 'smoke': smoke, 'menu': menu, 'line': line, 'walking': walking, 'grass_and_tools': grass_and_tools, 'collapse': collapse, 'screens': screens, 'new_home': new_home, 'strolling': strolling, 'tasks_away': tasks_away, 'regions': regions, 'pond': pond, 'campfire': campfire, 'mining': mining, 'admin_tools': admin_tools, 'reset_all': reset_all, 'restore': restore, 'claims': claims, 'societies': societies, 'guards': guards, 'maintenance': maintenance, 'reconnect': reconnect, 'errors': errors, 'crowd': crowd, 'fishing': fishing, 'bagdrag': bagdrag, 'task_list': task_list, 'tool_bar': tool_bar, 'glow': glow, 'admin_login': admin_login, 'admin_people': admin_people, 'admin_mode': admin_mode, 'admin_taps': admin_taps, 'live_items_game': live_items_game, 'craft_mat': craft_mat, 'admin_items': admin_items, 'admin_follow': admin_follow, 'admin_extras': admin_extras, 'admin_phone': admin_phone, 'loading': loading, 'sideways': sideways, 'menu_rest': menu_rest, 'tips': tips, 'placed_kinds': placed_kinds, 'parts_look': parts_look, 'ore_vein': ore_vein, 'stress': stress, 'placing_grid': placing_grid, 'farming': farming, 'leaving': leaving, 'squares': squares, 'storage': storage, 'shelter': shelter, 'wild': wild, 'grass_field': grass_field, 'recipes_list': recipes_list, 'camera_back': camera_back, 'server_tests': server_tests}
 
 # shortcuts: `run.py quick` for small changes
 GROUPS = {'quick': ['layout', 'smoke']}

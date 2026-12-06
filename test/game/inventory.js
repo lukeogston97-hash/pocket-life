@@ -70,53 +70,81 @@ function cornerToCorner(model, cam, mid) {
   cam.zoom = FILL / Math.max((x1 - x0) / 2, (y1 - y0) / 2);
   cam.setViewOffset(PIC, PIC, ((x0 + x1) / 2) * cam.zoom * PIC / 2, -((y0 + y1) / 2) * cam.zoom * PIC / 2, PIC, PIC);
 }
-function makeItemIcons() {
-  if (itemIcons.size) return;
-  let r = null;
+// Each picture is drawn the first time it's needed, not all at once (6 Dec 2026: with hundreds of items to come, drawing
+// every one on the first look in the inventory would hold a phone up for seconds). The small renderer that draws them is
+// kept while pictures are being asked for, then let go after a few seconds. If it can't be made, they show as colours.
+let iconKit = null, iconIdle = 0; // iconKit: { r, sc, cam } while drawing, null when let go, false if it can't be made
+function makeIconKit() {
+  const r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+  r.setPixelRatio(1);
+  r.setSize(PIC, PIC);
+  r.toneMapping = renderer.toneMapping;
+  r.outputColorSpace = renderer.outputColorSpace;
+  const sc = new THREE.Scene();
+  sc.add(new THREE.HemisphereLight('#fffaf0', '#6a6a58', 2.2));
+  const key = new THREE.DirectionalLight('#fff4e0', 2.4);
+  key.position.set(1.5, 3, 2);
+  sc.add(key);
+  return { r, sc, cam: new THREE.PerspectiveCamera(30, 1, 0.01, 20) };
+}
+function letIconKitGo() {
+  if (iconKit) { iconKit.r.dispose(); iconKit.r.forceContextLoss(); iconKit = null; }
+}
+const iconBox = new THREE.Box3(), iconSize = V(), iconMid = V();
+function drawIcon(kind) {
+  if (iconKit === null) {
+    try { iconKit = makeIconKit(); } catch (err) { iconKit = false; console.warn('Item pictures could not be drawn', err); }
+  }
+  if (!iconKit) return null;
+  clearTimeout(iconIdle);
+  iconIdle = setTimeout(letIconKitGo, 4000);
+  const { r, sc, cam } = iconKit, box = iconBox, size = iconSize, mid = iconMid;
+  let model = null;
   try {
-    r = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-    r.setPixelRatio(1);
-    r.setSize(PIC, PIC);
-    r.toneMapping = renderer.toneMapping;
-    r.outputColorSpace = renderer.outputColorSpace;
-    const sc = new THREE.Scene();
-    sc.add(new THREE.HemisphereLight('#fffaf0', '#6a6a58', 2.2));
-    const key = new THREE.DirectionalLight('#fff4e0', 2.4);
-    key.position.set(1.5, 3, 2);
-    sc.add(key);
-    const cam = new THREE.PerspectiveCamera(30, 1, 0.01, 20);
-    const box = new THREE.Box3(), size = V(), mid = V();
-    for (const kind of Object.keys(ITEMS)) {
-      const { model, iconY } = buildItem(kind), look = ITEMS[kind].look || {};
-      model.rotation.y = Number.isFinite(look.iconY) ? look.iconY : iconY ?? 0.5; // a shape can turn its picture (a log shows its cut end)
-      sc.add(model);
-      model.updateMatrixWorld(true);
-      box.setFromObject(model);
-      box.getSize(size); box.getCenter(mid);
-      const rad = Math.max(size.x, size.y, size.z) * 0.62;
-      const dist = rad / Math.tan(deg(15));
-      cam.clearViewOffset(); cam.zoom = 1; cam.up.set(0, 1, 0);
-      cam.position.copy(mid).addScaledVector(PIC_FROM, dist);
-      cam.lookAt(mid);
-      if (!ITEMS[kind].places && shapeOf(screenPoints(model, cam)).long >= LONG) cornerToCorner(model, cam, mid);
-      cam.updateProjectionMatrix();
-      r.render(sc, cam);
-      itemIcons.set(kind, r.domElement.toDataURL('image/png'));
-      sc.remove(model);
-      disposeMaterials(model);
-    }
-  } catch (err) { console.warn('Item pictures could not be drawn', err); }
-  if (r) { r.dispose(); r.forceContextLoss(); }
+    const built = buildItem(kind), look = ITEMS[kind].look || {};
+    model = built.model;
+    model.rotation.y = Number.isFinite(look.iconY) ? look.iconY : built.iconY ?? 0.5; // a shape can turn its picture (a log shows its cut end)
+    sc.add(model);
+    model.updateMatrixWorld(true);
+    box.setFromObject(model);
+    box.getSize(size); box.getCenter(mid);
+    const rad = Math.max(size.x, size.y, size.z) * 0.62;
+    const dist = rad / Math.tan(deg(15));
+    cam.clearViewOffset(); cam.zoom = 1; cam.up.set(0, 1, 0);
+    cam.position.copy(mid).addScaledVector(PIC_FROM, dist);
+    cam.lookAt(mid);
+    if (!ITEMS[kind].places && shapeOf(screenPoints(model, cam)).long >= LONG) cornerToCorner(model, cam, mid);
+    cam.updateProjectionMatrix();
+    r.render(sc, cam);
+    return r.domElement.toDataURL('image/png');
+  } catch (err) {
+    console.warn(`The picture of ${kind} could not be drawn`, err);
+    return null;
+  } finally {
+    if (model) { sc.remove(model); disposeMaterials(model); }
+  }
 }
 // a picture of the thing (or its colour, if the picture couldn't be drawn)
 export function itemPic(kind) {
-  makeItemIcons();
+  if (!itemIcons.has(kind)) itemIcons.set(kind, drawIcon(kind));
   const url = itemIcons.get(kind);
   if (url) { const img = document.createElement('img'); img.className = 'pic'; img.src = url; img.alt = ''; return img; }
   const dot = document.createElement('span');
   dot.className = 'dot';
   dot.style.background = ITEMS[kind].look.head || ITEMS[kind].look.colour || '#9a948a';
   return dot;
+}
+// In a long list (Recipes), a picture is only drawn once its row is scrolled near (lazyPics: the Recipes list's watcher)
+const lazyPics = new IntersectionObserver((seen) => {
+  for (const e of seen) if (e.isIntersecting) { lazyPics.unobserve(e.target); e.target.replaceWith(itemPic(e.target.dataset.kind)); }
+}, { root: $('foundList'), rootMargin: '200px 0px' });
+function lazyPic(kind) {
+  if (itemIcons.has(kind)) return itemPic(kind);
+  const s = document.createElement('span');
+  s.className = 'pic';
+  s.dataset.kind = kind;
+  lazyPics.observe(s);
+  return s;
 }
 
 /* ---------- your inventory: a grid of what you carry; tap one to see what it is and what you can do with it ---------- */
@@ -692,7 +720,7 @@ function stepsOf(kind, seen = new Set()) {
 // a recipe's own steps: one more than what it takes (the same as what it makes, but for sticks, which lie about too but
 // need a knife to cut from a log: 3, not 0)
 const recipeSteps = (r) => 1 + Math.max(0, ...Object.keys(recipeWants(r)).map((k) => stepsOf(k)));
-let foundDrawn = '';
+let foundDrawn = '', foundWhich = ''; // foundWhich: the button and search the list was last drawn for
 function foundRow(r) {
   const has = hasAll(r);
   const li = document.createElement('li');
@@ -717,7 +745,7 @@ function foundRow(r) {
     if (r.near && game.PLACEABLES[r.near]) chip(`At a ${game.PLACEABLES[r.near].name.toLowerCase()}`, !!game.stationNear(r.near)); // (made there, not on the mat)
     words.appendChild(needs);
   }
-  b.append(itemPic(madeBy(r)), words);
+  b.append(lazyPic(madeBy(r)), words);
   b.addEventListener('click', () => fillMat(r));
   li.appendChild(b);
   return li;
@@ -749,21 +777,26 @@ function drawFound() {
       b.addEventListener('click', () => { foundGroup = g; drawFound(); });
       return b;
     };
-    $('foundChips').replaceChildren(chip('All', null, all.length), ...groups.map((g) => chip(g, g, all.filter((r) => recipeGroup(r) === g).length)));
-    // the picked one stays in sight in the sliding row (say Misc, picked last time, when the Recipes tab opens again)
-    const row = $('foundChips').getBoundingClientRect(), on = $('foundChips').querySelector('.on').getBoundingClientRect();
-    if (on.left < row.left) $('foundChips').scrollLeft -= row.left - on.left + 12;
-    else if (on.right > row.right) $('foundChips').scrollLeft += on.right - row.right + 12;
+    $('foundChips').replaceChildren(chip('All', null, all.length), ...groups.map((g) => chip(g, g, all.filter((r) => recipeGroup(r) === g).length))); // (they wrap onto more lines: Luke, 6 Dec 2026)
   } else $('foundChips').replaceChildren();
   $('foundMore').hidden = !grey; // (nothing greyed out: nothing to explain)
   $('foundMore').textContent = "Greyed out means you don't have everything for it yet. Tap one to see what it needs";
-  if (q && !list.length) { const li = document.createElement('li'); li.className = 'found-none'; li.textContent = 'No recipes match'; $('foundList').replaceChildren(li); return; }
-  $('foundList').replaceChildren(...list.map(foundRow));
+  // the list is three rows tall and scrolls (Luke, 6 Dec 2026): a new button or search starts it at the top, while a change
+  // in what you carry keeps your place
+  const which = JSON.stringify([foundGroup, q]);
+  if (which !== foundWhich) { foundWhich = which; $('foundList').scrollTop = 0; }
+  lazyPics.disconnect(); // (the rows about to go)
+  if (q && !list.length) { const li = document.createElement('li'); li.className = 'found-none'; li.textContent = 'No recipes match'; $('foundList').replaceChildren(li); }
+  else $('foundList').replaceChildren(...list.map(foundRow));
+  fadeFound();
 }
+// the fade at the bottom of the list shows there's more to scroll to (gone at the end)
+function fadeFound() { const l = $('foundList'); l.classList.toggle('more-below', l.scrollTop + l.clientHeight < l.scrollHeight - 2); }
+$('foundList').addEventListener('scroll', fadeFound, { passive: true });
 export const drawCraft = () => drawBag(); // (other parts call this when what you carry changes)
 function showBagTab(tab) {
   bagTab = tab === 'recipes' ? 'recipes' : 'bag';
-  bagPick = null; bagDrawn = ''; craftDrawn = ''; foundDrawn = '';
+  bagPick = null; bagDrawn = ''; craftDrawn = ''; foundDrawn = ''; foundWhich = ''; // (the Recipes list starts at the top)
   drawBag();
 }
 $('bagTabBag').addEventListener('click', () => showBagTab('bag'));
@@ -785,3 +818,32 @@ export function closeBag() {
 }
 $('bagBtn').addEventListener('click', () => (bagOpen() ? closeBag() : openBag()));
 $('bagClose').addEventListener('click', closeBag);
+// Swipe it down to close (Luke, 6 Dec 2026), like a sheet in other apps: from the bar at its top or its header's empty
+// space (its buttons stay taps). It follows the finger, and closes once it's pulled down far enough or flicked down.
+let swipe = null;
+function swipeStart(e) {
+  if (!bagOpen() || swipe || (e.pointerType === 'mouse' && e.button !== 0) || e.target.closest('button, input')) return;
+  swipe = { id: e.pointerId, y0: e.clientY, t: performance.now(), dy: 0, on: false };
+}
+function swipeMove(e) {
+  if (!swipe || e.pointerId !== swipe.id) return;
+  const dy = Math.max(0, e.clientY - swipe.y0);
+  if (!swipe.on && dy < 6) return;
+  if (!swipe.on) { swipe.on = true; $('bag').classList.add('swiping'); }
+  swipe.speed = (dy - swipe.dy) / Math.max(1, performance.now() - swipe.t); // (pixels a millisecond, just now)
+  swipe.dy = dy; swipe.t = performance.now();
+  $('bag').style.transform = `translateY(${dy}px)`;
+}
+function swipeEnd(e) {
+  if (!swipe || e.pointerId !== swipe.id) return;
+  const s = swipe;
+  swipe = null;
+  $('bag').classList.remove('swiping');
+  $('bag').style.transform = '';
+  const flick = s.speed > 0.6 && performance.now() - s.t < 120; // (still moving when let go)
+  if (s.on && e.type === 'pointerup' && (s.dy > Math.min(140, $('bag').offsetHeight * 0.3) || (flick && s.dy > 24))) closeBag();
+}
+for (const el of [$('bag').querySelector(':scope > .grab'), $('bag').querySelector(':scope > .bag-head')]) el.addEventListener('pointerdown', swipeStart);
+window.addEventListener('pointermove', swipeMove);
+window.addEventListener('pointerup', swipeEnd);
+window.addEventListener('pointercancel', swipeEnd);
