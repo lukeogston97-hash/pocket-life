@@ -294,7 +294,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:fo
 #bagPart[hidden], .found[hidden] { display: none; }
 /* the list stays three rows tall and scrolls (Luke, 6 Dec 2026), so the sheet stays small however many recipes there are.
    Every row is at least as tall as one with its things listed, and a fade at the bottom shows there's more (more-below) */
-.found-list { --row: 61px; list-style: none; margin: 8px 0 0; padding: 0; display: grid; align-content: start; height: calc(var(--row) * 3 + 2px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.found-list { --row: 64px; list-style: none; margin: 8px 0 0; padding: 0; display: grid; align-content: start; height: calc(var(--row) * 3 + 2px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
 .found-list.more-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 22px), transparent); }
 .found-list li + li { border-top: 1px solid var(--line); }
 .found-row { width: 100%; min-height: var(--row); display: flex; align-items: center; gap: 10px; padding: 9px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }

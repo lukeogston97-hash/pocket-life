@@ -1030,7 +1030,7 @@ async def crowd():
 async def bagdrag():
     """Drag a tile out of the bag: onto a built campfire adds fuel, onto the ground is a drop task (with a see-through copy) that puts one there; the bag comes back after."""
     async with world({}, FISHKIT=1) as W:
-        a = await W.page('dragA', data={'settings': {'checkSpeed': 1}})  # (real time: the drop must still be on its way while its number is looked at); await join(a)
+        a = await W.page('dragA', data={'settings': {'checkSpeed': 1}}); await join(a)  # (real time: the drop must still be on its way while its number is looked at)
         await a.click('#bagBtn'); await a.wait_for_timeout(400)
         await a.click('#bagList .bag-tile[data-kind="campfire"]'); await a.wait_for_timeout(200)
         await a.click('#bagInfo button.go'); await a.wait_for_timeout(400)
@@ -2616,13 +2616,14 @@ async def leaving():
         await a.click('#leaveBtn')
         words = await text(a, '#leaveText')
         expect(await shown(a, '#leave') and "can't be undone" in words and 'Test' not in words[:0], f'the warning shows, with your name ({words[:60]})')
-        box = await a.locator('#leaveHold').bounding_box()
+        await a.wait_for_timeout(600); box = await a.locator('#leaveHold').bounding_box()  # (once the box has finished opening)
         await a.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
         await a.mouse.down(); await a.wait_for_timeout(800); await a.mouse.up(); await a.wait_for_timeout(400)
         expect(await shown(a, '#leave') and await a.evaluate("localStorage.getItem('pocket-life:pid')") == pid, 'letting go early does nothing')
         await a.click('#leaveCancel')
         expect(not await shown(a, '#leave'), 'Cancel puts it away')
         await a.keyboard.press('Escape'); await a.click('#pauseSettingsBtn'); await a.click('#leaveBtn')
+        await a.wait_for_timeout(600); box = await a.locator('#leaveHold').bounding_box()
         await a.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
         await a.mouse.down()
         await a.wait_for_function(f"localStorage.getItem('pocket-life:pid') !== '{pid}'", timeout=45000)
