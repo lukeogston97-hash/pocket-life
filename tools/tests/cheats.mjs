@@ -77,7 +77,7 @@ await S.ask({ t: 'pick', bush: 0 });
 expect(S.carried('berry') === 2, 'next to bush 0: picking gives berries (2 with a knife)', `${S.carried('berry')} berries`);
 S.p.x = 5.5; S.p.z = 5.5;
 await S.ask({ t: 'quarry', what: 'rock', idx: 0 });
-expect(S.ground().stone === 5 && S.w.world.rocks[0][0] === 'gone', 'next to rock 0: mining gives 5 stones', JSON.stringify(S.ground()));
+expect(S.ground().stone === 3 && S.w.world.rocks[0][0] === 'gone', 'next to rock 0: mining gives 3 stones', JSON.stringify(S.ground()));
 S.p.x = 20.5; S.p.z = 20.5;
 await S.ask({ t: 'cut', plant: 'tallGrass', i: 0 });
 expect(S.carried('twine') === 1, 'next to grass clump 0: cutting gives twine', `${S.carried('twine')} twine`);
@@ -310,11 +310,11 @@ S.p.carry = { 'stone-pickaxe': 1 }; S.p.wear = {};
 S.p.x = 7.5; S.p.z = 5.5;
 await S.ask({ t: 'quarry', what: 'rock', idx: 1 }); // a boulder, mined "as a rock"
 let stones = S.ground().stone || 0;
-expect(S.w.world.rocks[1][0] === 'mined' && stones >= 3 && stones <= 5, 'a boulder mined "as a rock" is mined as the boulder it is: it stays, worn down, and gives 3 to 5 stones', `${S.w.world.rocks[1][0]}, ${stones} stones`);
+expect(S.w.world.rocks[1][0] === 'mined' && stones === 5, 'a boulder mined "as a rock" is mined as the boulder it is: it stays, worn down, and gives 5 stones', `${S.w.world.rocks[1][0]}, ${stones} stones`);
 S.w.world.items = [];
 S.p.x = 5.5; S.p.z = 5.5;
 await S.ask({ t: 'quarry', what: 'boulder', idx: 0 }); // a rock, mined "as a boulder"
-expect(S.w.world.rocks[0][0] === 'gone' && S.ground().stone === 5, 'a rock mined "as a boulder" breaks like the rock it is: gone, 5 stones', `${S.w.world.rocks[0][0]}, ${S.ground().stone} stones`);
+expect(S.w.world.rocks[0][0] === 'gone' && S.ground().stone === 3, 'a rock mined "as a boulder" breaks like the rock it is: gone, 3 stones', `${S.w.world.rocks[0][0]}, ${S.ground().stone} stones`);
 S = await start(LAYOUT()); // a layout from an older build: it doesn't say
 S.p.carry = { 'stone-pickaxe': 1 }; S.p.wear = {};
 S.p.x = 5.5; S.p.z = 5.5;

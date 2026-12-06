@@ -1,6 +1,6 @@
 {
   "_generated": "Made from content/*.json by python3 tools/worlds.py test-build. Edit those files, not this one.",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "build": 1,
   "era": 1,
   "server": "wss://pocket-life.misty-glade-6e8e.workers.dev/world",
@@ -160,16 +160,13 @@
     "rock": {
       "seconds": 10,
       "gives": {
-        "stone": 5
+        "stone": 3
       }
     },
     "boulder": {
       "seconds": 10,
       "gives": {
-        "stone": [
-          3,
-          5
-        ]
+        "stone": 5
       }
     },
     "regrowDays": 1,
@@ -2640,6 +2637,13 @@
     }
   },
   "devlog": [
+    {
+      "version": "0.2.17",
+      "date": "2026-12-06",
+      "improved": [
+        "Rocks give 3 stones and boulders 5, so a boulder is worth more than a rock"
+      ]
+    },
     {
       "version": "0.2.16",
       "date": "2026-12-06",

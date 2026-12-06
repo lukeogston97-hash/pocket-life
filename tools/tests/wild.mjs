@@ -102,7 +102,7 @@ expect(!Object.keys(W.wildAt || {}).length, 'and nothing is waiting to grow back
 
 console.log('C. the wild grows back');
 at(kim, -30, -31); clearGround(); await fresh(); await ask(kimS, { t: 'quarry', what: 'rock', idx: 2, x: -30, z: -31 });
-expect(W.rocks[2] && W.rocks[2][0] === 'gone' && ground().stone === 5, 'a rock out in the wild broken: 5 stones', JSON.stringify(ground()));
+expect(W.rocks[2] && W.rocks[2][0] === 'gone' && ground().stone === 3, 'a rock out in the wild mined: 3 stones', JSON.stringify(ground()));
 t0 = Date.now();
 expect(w.topUpWild(t0) && W.wildAt.rock > t0, 'its wait starts (and is kept with the world)', JSON.stringify(W.wildAt));
 w.topUpWild(t0 + 3 * HOUR);

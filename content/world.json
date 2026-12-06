@@ -124,16 +124,13 @@
     "rock": {
       "seconds": 10,
       "gives": {
-        "stone": 5
+        "stone": 3
       }
     },
     "boulder": {
       "seconds": 10,
       "gives": {
-        "stone": [
-          3,
-          5
-        ]
+        "stone": 5
       }
     },
     "regrowDays": 1,
