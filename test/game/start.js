@@ -7,12 +7,12 @@ import { pondShapeAt } from './rules.js';
 import { camera, canvas, renderer } from './core.js';
 import { groundUnder, groundY, landAsMade, POND, pondShape, setFlats } from './land.js';
 import {
-  berryBushes, noLongerHere, oldStumps, removeSpotNear, rocks, spotKey, spots, trees, WALK_THROUGH, wildBushes,
+  berryBushes, interactive, noLongerHere, oldStumps, removeSpotNear, rocks, spotKey, spots, trees, WALK_THROUGH, wildBushes,
 } from './nature.js';
 import { plants } from './plants.js';
 import { APPLES, applesOn, CHOP, DETAILS, groundMovedUnder, isApple, LIFTED, MINE, setCleared, setTreeState } from './world-build.js';
 import { buildItem, SOURCES, STAT } from './items.js';
-import { getItem, itemViews, world } from './world-items.js';
+import { getItem, HIT_MAT, itemViews, world } from './world-items.js';
 import { heldView, player, ui, you } from './you.js';
 import { tip } from './tips.js';
 import { applyGraphics, controls, gfx, speed } from './camera.js';
@@ -24,7 +24,7 @@ import {
   turnPlacing,
 } from './placeables.js';
 import { storeShowing } from './inventory.js';
-import { glowOn, menuActions, ndc, pickTarget } from './input.js';
+import { glowOn, menuActions, ndc, pickTarget, ray, realHit, thin } from './input.js';
 import { die, enterMenu, showGoneCard, showWelcomeBack } from './screens.js';
 import { frame } from './loop.js';
 import {
@@ -49,5 +49,7 @@ if (location.search.includes('debug')) window.__pl = { APPLES, applesOn, isApple
   ui, controls, openAdminLogin, storedIn, storeWords, storeShowing, // storage (0.2.2)
   placeSpotsShown, frontSpot, // the circles while placing, and a crate's front (0.2.3)
   // what a tap at a spot on the screen would find, and what the admin could do with it (for checks)
+  tapHits(px, py) { const r = canvas.getBoundingClientRect(); ndc.set(((px - r.left) / r.width) * 2 - 1, -((py - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); const all = ray.intersectObjects(interactive, true), lab = (h) => { let o = h.object; while (o && !o.userData.label && o.parent) o = o.parent; return o && o.userData.label ? o : null; }, solid = all.find((h) => h.object.material !== HIT_MAT && lab(h) && !thin(lab(h))), at = solid ? solid.distance : Infinity; return all.slice(0, 8).map((h) => { const o = lab(h); return { label: o ? o.userData.label || null : null, item: !!(o && o.userData.itemId), area: h.object.material === HIT_MAT, real: !!o && !thin(o) && realHit({ h, o }, at), d: h.distance }; }); }, // (everything a tap there passes through, nearest first)
+  tapAt(px, py) { const r = canvas.getBoundingClientRect(); ndc.set(((px - r.left) / r.width) * 2 - 1, -((py - r.top) / r.height) * 2 + 1); const t = pickTarget(px - r.left, py - r.top); return t ? { kind: t.kind, name: t.name, idx: t.idx, id: t.item ? t.item.id : null, x: t.x, z: t.z } : null; }, // (what a tap there picks: tap_accuracy)
   adminAt(px, py) { const r = canvas.getBoundingClientRect(); ndc.set(((px - r.left) / r.width) * 2 - 1, -((py - r.top) / r.height) * 2 + 1); const t = pickTarget(px - r.left, py - r.top); return { kind: t ? t.kind : null, name: t ? t.name : null, acts: t ? adminActionsFor(t).map((a) => a.label) : [] }; },
   get adminMode() { return { on: adminMode.on, asking: adminMode.asking, hasCode: !!adminMode.code, follow: adminMode.follow }; } }; // (adminMode: never the password itself)

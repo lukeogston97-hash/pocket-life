@@ -2987,7 +2987,95 @@ async def camera_back():
         expect(not W.errors, f'no errors {W.errors[:3]}')
 
 
-CHECKS = {'layout': layout, 'flat_rows': flat_rows, 'smoke': smoke, 'menu': menu, 'line': line, 'walking': walking, 'grass_and_tools': grass_and_tools, 'collapse': collapse, 'screens': screens, 'new_home': new_home, 'strolling': strolling, 'tasks_away': tasks_away, 'regions': regions, 'pond': pond, 'campfire': campfire, 'mining': mining, 'admin_tools': admin_tools, 'reset_all': reset_all, 'restore': restore, 'claims': claims, 'societies': societies, 'guards': guards, 'maintenance': maintenance, 'reconnect': reconnect, 'errors': errors, 'crowd': crowd, 'fishing': fishing, 'bagdrag': bagdrag, 'task_list': task_list, 'tool_bar': tool_bar, 'glow': glow, 'admin_login': admin_login, 'admin_people': admin_people, 'admin_mode': admin_mode, 'admin_taps': admin_taps, 'live_items_game': live_items_game, 'craft_mat': craft_mat, 'admin_items': admin_items, 'admin_follow': admin_follow, 'admin_extras': admin_extras, 'admin_phone': admin_phone, 'loading': loading, 'sideways': sideways, 'menu_rest': menu_rest, 'tips': tips, 'placed_kinds': placed_kinds, 'parts_look': parts_look, 'ore_vein': ore_vein, 'stress': stress, 'placing_grid': placing_grid, 'farming': farming, 'leaving': leaving, 'squares': squares, 'storage': storage, 'shelter': shelter, 'wild': wild, 'grass_field': grass_field, 'recipes_list': recipes_list, 'camera_back': camera_back, 'server_tests': server_tests}
+async def tap_accuracy():
+    """Taps land on what's really under them (Luke, 6 Dec 2026: "when something is in the way it selects the front thing,
+    even though it's a direct click onto something else"). A stone right in front of a boulder: a tap on the stone is the
+    stone, a tap on the boulder above a campfire in front of it is the boulder (the campfire's tall invisible tap area used
+    to win), a tap on the fire is the fire, and a tap beside the stone on bare ground still finds it. And mining a boulder from beyond the rock beside it: your person
+    stands on a clear side, within reach (Luke: breaking up a boulder sometimes said Too far away)."""
+    proj = """((x, y, z) => { const v = new __pl.THREE.Vector3(x, y, z).project(__pl.camera), c = __pl.renderer.domElement.getBoundingClientRect();
+      return [c.left + (v.x * 0.5 + 0.5) * c.width, c.top + (-v.y * 0.5 + 0.5) * c.height]; })"""
+    import math
+    async with world(KIT=json.dumps({'stone': 3, 'stone-pickaxe': 1, 'campfire': 1})) as W:
+        a = await W.page('tapA'); await join(a)
+        # the nearest whole boulder away from the pond, and which way the camera looks at it from
+        b = await a.evaluate("""(() => { const p = __pl.player.position, c = __pl.camera.position, t = __pl.controls.target;
+          const list = __pl.rocks.map((r, i) => [i, r]).filter(([i, r]) => r.boulder && r.state === 'whole' && Math.hypot(r.x - __pl.POND.x, r.z - __pl.POND.z) > 12).sort((x, y) => Math.hypot(x[1].x - p.x, x[1].z - p.z) - Math.hypot(y[1].x - p.x, y[1].z - p.z));
+          const [i, r] = list[0], dx = c.x - t.x, dz = c.z - t.z, d = Math.hypot(dx, dz);
+          return { i, x: r.x, z: r.z, r: r.r, ux: dx / d, uz: dz / d }; })()""")
+        sx, sz = b['x'] + b['ux'] * (b['r'] + 0.1), b['z'] + b['uz'] * (b['r'] + 0.1)  # (the stone: right at its front)
+        side = (b['x'] - b['uz'] * (b['r'] + 2.2), b['z'] + b['ux'] * (b['r'] + 2.2))  # (your person: off to one side, out of the way)
+        await a.evaluate(f"__pl.queueTask({{ type: 'walk', x: {side[0]:.2f}, z: {side[1]:.2f} }})"); await idle(a, 90)
+        await a.evaluate(f"__pl.queueTask({{ type: 'drop', kind: 'stone', n: 1, x: {sx:.2f}, z: {sz:.2f} }})"); await idle(a, 60)
+        await a.evaluate(f"__pl.queueTask({{ type: 'walk', x: {side[0]:.2f}, z: {side[1]:.2f} }})"); await idle(a, 60); await frames(a, 30)
+        st = await a.evaluate(f"(() => {{ const it = __pl.world.items.filter((i) => i.kind === 'stone').sort((p, q) => Math.hypot(p.x - {sx}, p.z - {sz}) - Math.hypot(q.x - {sx}, q.z - {sz}))[0]; return it ? [it.id, it.x, it.z, __pl.groundY(it.x, it.z)] : null; }})()")
+        expect(st and ((st[1] - sx) ** 2 + (st[2] - sz) ** 2) ** 0.5 < 0.4, f'a stone dropped right in front of a boulder ({st})')
+        sid, ix, iz, gy = st
+        on = await a.evaluate(f"{proj}({ix}, {gy + 0.03}, {iz})")
+        t = await a.evaluate(f"__pl.tapAt({on[0]}, {on[1]})")
+        expect(t and t['kind'] == 'item' and t['id'] == sid, f'a tap on the stone is the stone ({t})')
+        # a campfire in front of the boulder: its invisible tap area is much taller than the fire. A tap on the boulder above
+        # the fire goes through that area onto the boulder, and is the boulder (the campfire used to win)
+        send = "(m) => window.__sock.send(JSON.stringify(m))"
+        fire = None
+        for gap in [0.6, 0.75, 0.9, 1.05, 1.2]:
+            for turn in [0, 0.25, -0.25, 0.5, -0.5]:
+                ca, sa = math.cos(turn), math.sin(turn)
+                ux, uz = b['ux'] * ca - b['uz'] * sa, b['ux'] * sa + b['uz'] * ca
+                fx, fz = b['x'] + ux * (b['r'] + gap), b['z'] + uz * (b['r'] + gap)
+                if not await a.evaluate(f"__pl.cantPlaceAt({fx:.2f}, {fz:.2f}, 'campfire')"): fire = (fx, fz); break
+            if fire: break
+        expect(fire is not None, f'room for a campfire in front of the boulder ({fire})')
+        if fire:
+            await a.evaluate(f"({send})({{ t: 'place', kind: 'campfire', x: {fire[0]:.2f}, z: {fire[1]:.2f}, rot: 0 }})"); await a.wait_for_timeout(900)
+            fid = await a.evaluate("(() => { const t = [...__pl.placed.values()].find((t) => t.kind === 'campfire'); return t ? t.id : null; })()")
+            if fid is not None: await a.evaluate(f"({send})({{ t: 'build', id: {fid} }})"); await a.wait_for_timeout(900)
+            await frames(a, 6)
+            fy = await a.evaluate(f"__pl.groundY({fire[0]}, {fire[1]})")
+            found = None
+            for up in [0.7, 0.62, 0.74, 0.55, 0.45, 0.35]:
+                for dx in [0, -8, 8, -16, 16, -24, 24]:
+                    pt = await a.evaluate(f"{proj}({fire[0]}, {fy + up}, {fire[1]})")
+                    pt = [pt[0] + dx, pt[1]]
+                    hits = await a.evaluate(f"__pl.tapHits({pt[0]}, {pt[1]})")
+                    first = next((h for h in hits if h['real']), None)  # (the first thing really under the tap)
+                    if hits and hits[0]['label'] == 'Campfire' and hits[0]['area'] and not hits[0]['real'] and first and first['label'] in ('Stone', 'Boulder', 'You'):
+                        found = (pt, first['label']); break
+                if found: break
+            expect(found is not None, f"found a spot where a tap goes through the campfire's tap area onto something behind it ({found})")
+            if found:
+                t = await a.evaluate(f"__pl.tapAt({found[0][0]}, {found[0][1]})")
+                want = {'Stone': 'item', 'Boulder': 'rock', 'You': 'you'}[found[1]]
+                expect(t and t['kind'] == want, f'a tap on the {found[1].lower()} behind the campfire is the {found[1].lower()}, not the campfire ({t})')
+            mid = await a.evaluate(f"{proj}({fire[0]}, {fy + 0.08}, {fire[1]})")
+            t = await a.evaluate(f"__pl.tapAt({mid[0]}, {mid[1]})")
+            expect(t and t['kind'] == 'placed', f'a tap on the campfire itself is the campfire ({t})')
+        # beside the stone on bare ground (toward the camera, below it on screen): a near miss still finds it
+        near = [on[0], on[1] + 22]
+        hits = await a.evaluate(f"__pl.tapHits({near[0]}, {near[1]})")
+        if not hits:
+            t = await a.evaluate(f"__pl.tapAt({near[0]}, {near[1]})")
+            expect(t and t['kind'] == 'item' and t['id'] == sid, f'a tap on bare ground a finger\'s width from the stone still finds it ({t})')
+        await shot(a, 'tap_accuracy')
+        # mining a boulder from beyond the small rock beside it: stand on a clear side, in reach
+        pair = await a.evaluate("""(() => { const p = __pl.player.position, R = __pl.rocks;
+          const out = [];
+          const fire = [...__pl.placed.values()].find((t) => t.kind === 'campfire');
+          for (const [i, r] of R.entries()) { if (!r.boulder || r.state !== 'whole' || Math.hypot(r.x - __pl.POND.x, r.z - __pl.POND.z) < 12 || (fire && Math.hypot(r.x - fire.x, r.z - fire.z) < 8)) continue; // (not the one by the campfire above)
+            for (const [j, q] of R.entries()) { if (q.boulder || q.state !== 'whole') continue; const d = Math.hypot(q.x - r.x, q.z - r.z); if (d < r.r + q.r + 0.6) out.push([Math.hypot(r.x - p.x, r.z - p.z), i, j, d]); } }
+          out.sort((x, y) => x[0] - y[0]); return out[0] || null; })()""")
+        expect(pair is not None, f'a boulder with a small rock beside it ({pair})')
+        if pair:
+            _, i, j, d = pair
+            go = await a.evaluate(f"(() => {{ const r = __pl.rocks[{i}], q = __pl.rocks[{j}], ux = (q.x - r.x) / {d}, uz = (q.z - r.z) / {d}; return [r.x + ux * ({d} + q.r + 2.5), r.z + uz * ({d} + q.r + 2.5), r.r]; }})()")
+            await a.evaluate(f"__pl.queueTask({{ type: 'walk', x: {go[0]:.2f}, z: {go[1]:.2f} }})"); await idle(a, 120)
+            await a.evaluate(f"__pl.queueTask({{ type: 'mine', idx: {i}, x: __pl.rocks[{i}].x, z: __pl.rocks[{i}].z }})"); await idle(a, 120); await a.wait_for_timeout(1500)
+            res = await a.evaluate(f"[__pl.rocks[{i}].state, Math.hypot(__pl.player.position.x - __pl.rocks[{i}].x, __pl.player.position.z - __pl.rocks[{i}].z)]")
+            expect(res[0] == 'mined' and res[1] <= go[2] * 0.8 + 0.45 + 0.6, f'mined from a clear spot within reach ({res[1]:.2f} m from its middle, {res[0]})')
+        expect(not W.errors, f'no errors {W.errors[:3]}')
+
+
+CHECKS = {'layout': layout, 'flat_rows': flat_rows, 'smoke': smoke, 'menu': menu, 'line': line, 'walking': walking, 'grass_and_tools': grass_and_tools, 'collapse': collapse, 'screens': screens, 'new_home': new_home, 'strolling': strolling, 'tasks_away': tasks_away, 'regions': regions, 'pond': pond, 'campfire': campfire, 'mining': mining, 'admin_tools': admin_tools, 'reset_all': reset_all, 'restore': restore, 'claims': claims, 'societies': societies, 'guards': guards, 'maintenance': maintenance, 'reconnect': reconnect, 'errors': errors, 'crowd': crowd, 'fishing': fishing, 'bagdrag': bagdrag, 'task_list': task_list, 'tool_bar': tool_bar, 'glow': glow, 'admin_login': admin_login, 'admin_people': admin_people, 'admin_mode': admin_mode, 'admin_taps': admin_taps, 'live_items_game': live_items_game, 'craft_mat': craft_mat, 'admin_items': admin_items, 'admin_follow': admin_follow, 'admin_extras': admin_extras, 'admin_phone': admin_phone, 'loading': loading, 'sideways': sideways, 'menu_rest': menu_rest, 'tips': tips, 'placed_kinds': placed_kinds, 'parts_look': parts_look, 'ore_vein': ore_vein, 'stress': stress, 'placing_grid': placing_grid, 'farming': farming, 'leaving': leaving, 'squares': squares, 'storage': storage, 'shelter': shelter, 'wild': wild, 'grass_field': grass_field, 'recipes_list': recipes_list, 'camera_back': camera_back, 'tap_accuracy': tap_accuracy, 'server_tests': server_tests}
 
 # shortcuts: `run.py quick` for small changes
 GROUPS = {'quick': ['layout', 'smoke']}

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { game, share } from './links.js';
 import { app, camera, canvas, clamp01, DATA, lerpAngle, scene, SETTINGS, V } from './core.js';
 import { groundY, pondShape, terrain, water, WATER_Y, WORLD_HALF } from './land.js';
-import { berryBushes, interactive, oldStumps, rocks, trees, wildBushes } from './nature.js';
+import { berryBushes, interactive, oldStumps, reeds, rocks, trees, wildBushes } from './nature.js';
 import { growsIn, plantNear, plantReady, PLANTS, plants, plantTarget } from './plants.js';
 import { applesOn, appleReadyIn, berriesOn, CHOP, copyOwner, growsBackIn, isApple, MINE, readyIn, ripe, stumpGrowsIn, treeNear } from './world-build.js';
 import { $, buildItem, harvests, ITEMS, SOURCES } from './items.js';
@@ -150,25 +150,77 @@ function itemCloseTo(x, z, maxM) {
   }
   return best;
 }
-// What's under a tap or click. Something you can pick up or use wins over a tree or rock in front of it,
-// and a near miss only picks up a stick or stone when the tap didn't land on something else useful.
-// another person close to a tap on screen (their middle, about a metre up)
-function personNear(px, py, maxPx = 42) {
+// What's under a tap or click: the first thing that's really there (Luke, 6 Dec 2026: "when something is in the way it
+// selects the front thing, even though it's a direct click onto something else"). Small things have a bigger invisible
+// area round them so they're easy to tap (a stick, a campfire), but an area only counts when the tap is on the thing
+// itself, or on nothing else at all. A near miss (a finger's width from a stick or stone, or a person) is the same: only
+// when the tap isn't on something. (Before, anything you could use or pick up won over whatever was in front of it, and
+// those areas won over what was behind them.)
+// another person close to a tap on screen (their middle, about a metre up). on: only a tap on their body
+function personNear(px, py, maxPx = 42, on = false) {
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  let best = null, bd = maxPx;
+  let best = null, bd = on ? 1 : maxPx;
   for (const o of game.others.values()) {
     if (!o.shown) continue; // not drawn (too many people about)
     tmp2.copy(o.mesh.position); tmp2.y += 0.9;
     tmp2.project(camera);
     if (tmp2.z > 1) continue;
-    const d = Math.hypot((tmp2.x * 0.5 + 0.5) * w - px, (-tmp2.y * 0.5 + 0.5) * h - py);
+    const dx = (tmp2.x * 0.5 + 0.5) * w - px, dy = (-tmp2.y * 0.5 + 0.5) * h - py;
+    if (on) { // their body on screen: about a metre and three quarters tall and half a metre wide, wherever the camera is
+      const m = personSize(o.mesh.position, w, h), d = Math.hypot(dx / (m * 0.32), dy / (m * 0.95));
+      if (d < bd) { bd = d; best = o; }
+      continue;
+    }
+    const d = Math.hypot(dx, dy);
     if (d < bd) { bd = d; best = o; }
   }
   return best;
 }
+// how many pixels a metre is on screen at that spot (for a person's body)
+function personSize(at, w, h) {
+  tmp2.copy(at).project(camera); const y0 = tmp2.y;
+  tmp2.copy(at); tmp2.y += 1; tmp2.project(camera);
+  return Math.max(4, Math.abs(tmp2.y - y0) * 0.5 * h);
+}
+// a loose item's own shape (the box its look fills), to tell a tap on it from one on its bigger area. Worked out once
+// per kind, in the frame its tap area sits in: the item itself, or just its place and turn when it's drawn with others
+const SHAPE_BOX = new Map();
+function itemShapeBox(kind, together) {
+  const key = `${kind}:${together ? 1 : 0}`;
+  if (!SHAPE_BOX.has(key)) {
+    let box = null;
+    try {
+      const { model } = buildItem(kind);
+      model.position.set(0, 0, 0);
+      if (together) model.rotation.y = 0; else { model.rotation.set(0, 0, 0); model.scale.set(1, 1, 1); }
+      box = new THREE.Box3().setFromObject(model).expandByScalar(0.05);
+      disposeMaterials(model);
+    } catch (err) { box = null; }
+    SHAPE_BOX.set(key, box && !box.isEmpty() ? box : null);
+  }
+  return SHAPE_BOX.get(key);
+}
+const onRay = new THREE.Ray(), onInv = new THREE.Matrix4(), onAt = new THREE.Vector3();
+// how far along the tap's ray it meets the item's own shape (Infinity: it doesn't)
+function itemDepth(view) {
+  const item = getItem(view.userData.itemId), box = item && ITEMS[item.kind] && itemShapeBox(item.kind, !!view.userData.drawn);
+  if (!box) return -1; // (no shape to go by: its area counts, as it always did)
+  view.updateWorldMatrix(true, false);
+  onRay.copy(ray.ray).applyMatrix4(onInv.copy(view.matrixWorld).invert());
+  if (!onRay.intersectBox(box, onAt)) return Infinity;
+  return onAt.applyMatrix4(view.matrixWorld).distanceTo(ray.ray.origin);
+}
+// is this hit on the thing itself? An invisible tap area (HIT_MAT) only is when it's a loose item and the tap meets its
+// shape before anything else that's really there (behind: before is the object, before: what was hit before is before)
+// grass blades and the pond's reeds: thin, so a tap can go between them to what's behind (an ore vein made of pieces is solid)
+export const thin = (o) => o === reeds || (o.userData.plant != null && (plants[o.userData.plant] || {}).form !== 'parts');
+export function realHit({ h, o }, before = Infinity) {
+  if (h.object.material !== HIT_MAT) return true;
+  if (!o.userData.itemId) return false;
+  const d = itemDepth(o);
+  return d < 0 || d <= before + 0.02;
+}
 export function pickTarget(px, py) {
-  const someone = personNear(px, py);
-  if (someone) return { kind: 'person', person: someone, name: someone.title };
   ray.setFromCamera(ndc, camera);
   const groundHit = ray.intersectObject(terrain, false)[0];
   const limit = groundHit ? groundHit.distance + 0.6 : Infinity;
@@ -179,14 +231,21 @@ export function pickTarget(px, py) {
     const o = labelOf(h.object);
     if (o) hits.push({ h, o });
   }
-  const useful = hits.find(({ o }) => o === player || o.userData.itemId || o.userData.source || o.userData.placedId != null);
-  const { h: hit = null, o: owner = null } = useful || hits[0] || {};
+  // the first thing the tap is really on: something solid to see, or a loose item whose own shape it meets before that.
+  // Grass and reeds are thin, so they never hide what's behind them: they only count when the tap is on nothing else
+  const solid = hits.find(({ h, o }) => h.object.material !== HIT_MAT && !thin(o)), solidD = solid ? solid.h.distance : Infinity;
+  const real = hits.find((x) => (x === solid ? true : !thin(x.o) && x.h.distance <= solidD && realHit(x, solidD))) || null;
+  // another person: a tap on their body wins over anything behind them; near them (a finger's width) only when the tap
+  // isn't on something else
+  const someone = personNear(px, py, 42, true) || (real ? null : personNear(px, py));
+  if (someone && (!real || real.h.distance > camera.position.distanceTo(someone.mesh.position) - 0.6)) return { kind: 'person', person: someone, name: someone.title };
+  const { h: hit = null, o: owner = null } = real || hits.find(({ h }) => h.object.material === HIT_MAT) || hits[0] || {}; // (nothing really under it: the nearest easy-to-tap area, then grass)
   if (player && owner === player) return { kind: 'you' }; // (with no person, as in admin mode, a tap on bare ground has no owner either: it isn't you)
   const gp = groundHit && groundHit.point;
-  // a near miss still counts: within a finger's width on screen, or within about a metre on the ground
+  // a near miss still counts when the tap is on nothing else: within a finger's width on screen, or about a metre on the ground
   const item = (owner && owner.userData.itemId && getItem(owner.userData.itemId))
-    || (useful ? null : itemNear(px, py, lastPointer === 'mouse' ? 34 : 46))
-    || (useful || !gp ? null : itemCloseTo(gp.x, gp.z, 0.9));
+    || (owner ? null : itemNear(px, py, lastPointer === 'mouse' ? 34 : 46))
+    || (owner || !gp ? null : itemCloseTo(gp.x, gp.z, 0.9));
   if (item) return { kind: 'item', item, name: ITEMS[item.kind].name };
   if (owner && owner.userData.placedId != null && placed.has(owner.userData.placedId)) { const th = placed.get(owner.userData.placedId); return { kind: 'placed', th, name: placedName(th) }; }
   const isWater = owner === water || (!hit && gp && (pondShape(gp.x, gp.z) < 0.86 || gp.y < WATER_Y + 0.1));
