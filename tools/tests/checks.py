@@ -453,6 +453,13 @@ async def smoke():
         expect(not W.errors, f'no errors {W.errors[:3]}')
 
 
+# how far a person's legs, feet and tunic go under the ground at worst, in metres (+ is under): for the sitting checks
+UNDER = """((P) => { const v = new __pl.THREE.Vector3(); let worst = -9;
+  for (const part of [P.legL, P.legR, P.skirt]) { part.updateWorldMatrix(true, true); part.traverse((c) => { if (!c.isMesh) return; const pos = c.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(c.matrixWorld); worst = Math.max(worst, __pl.groundY(v.x, v.z) - v.y); } }); }
+  return worst; })"""
+
+
 async def campfire():
     """Craft a campfire, place it, build it, add sticks, light it, sit by it (it carries on while away), put it out."""
     async with world(CAMPKIT=1) as W:
@@ -511,6 +518,19 @@ async def campfire():
           return Math.min(...[P.legL, P.legR].map((l) => {{ l.children.forEach((c) => c.updateMatrixWorld(true)); let m = 9;
             l.traverse((c) => {{ if (c.isMesh) {{ c.getWorldPosition(v); m = Math.min(m, Math.hypot(v.x - th.x, v.z - th.z)); }} }}); return m; }})); }})()""")
         expect(feet > 0.6, f'feet stay out of the fire ({feet:.2f} m from the middle)')
+        # nothing of a sitting person goes into the ground (Luke, 6 Dec 2026: "clipping issues", sitting looked sunk in it):
+        # here, and for both body shapes sat down all over the world facing 8 ways (the same sitPose the game uses)
+        under = await a.evaluate(UNDER + "(__pl.player.userData.parts)")
+        expect(under < 0.01, f'sitting here, no leg, foot or tunic goes into the ground ({under * 100:.1f} cm under at most)')
+        for sex in ('male', 'female'):
+            got = await a.evaluate(f"""(async () => {{ const u = (f) => import(new URL('game/' + f, document.baseURI));
+              const [people, placeables, land] = await Promise.all([u('people.js'), u('placeables.js'), u('land.js')]);
+              const m = people.makePerson({{ ...__pl.you.look, sex: '{sex}' }}), P = m.userData.parts; let n = 0, bad = 0, worst = 0;
+              for (let x = -45; x <= 45; x += 5) for (let z = -45; z <= 45; z += 5) {{ if (land.pondShape(x, z) < 1.2) continue;
+                for (let k = 0; k < 8; k++) {{ m.position.set(x, 0, z); m.rotation.y = k * Math.PI / 4; placeables.sitPose(m, P, land.groundY(x, z));
+                  m.updateMatrixWorld(true); const d = ({UNDER})(P); n++; if (d > 0.02) bad++; worst = Math.max(worst, d); }} }}
+              return [n, bad, +worst.toFixed(3)]; }})()""")
+            expect(got[0] > 1000 and got[1] == 0, f'{sex}: sat down at {got[0]} spots and ways, none goes 2 cm into the ground (worst {got[2] * 100:.1f} cm)')
         expect(await b.evaluate('[...__pl.others.values()].some((o) => o.sit)'), 'the other phone sees them sitting')
         await shot(b, 'campfire-sitting-other')
         await a.click('#menuBtn'); await a.wait_for_timeout(300); await a.click('#exitBtn'); await a.wait_for_timeout(2500)

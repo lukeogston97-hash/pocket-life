@@ -12,7 +12,7 @@ share({
   get previewSpin() { return previewSpin; }, set previewSpin(v) { previewSpin = v; },
 });
 
-export const HIP_Y = 0.86, WAIST_Y = 1.08;
+export const HIP_Y = 0.86, WAIST_Y = 1.08, LEG_LEN = 0.8; // LEG_LEN: hip to ankle
 const headGeo = new THREE.IcosahedronGeometry(0.16, 1);
 const capGeo = new THREE.SphereGeometry(0.19, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5);
 const longHairGeo = new THREE.CylinderGeometry(0.168, 0.188, 0.34, 10, 1, true, Math.PI * 0.5, Math.PI);
@@ -43,12 +43,13 @@ export function makePerson(look) {
   const parts = {};
 
   // legs hang from the hips
-  const legGeo = own(new THREE.CylinderGeometry(B.leg[0] * w, B.leg[1] * w, 0.8, 6).translate(0, -0.4, 0));
+  const legGeo = own(new THREE.CylinderGeometry(B.leg[0] * w, B.leg[1] * w, LEG_LEN, 6).translate(0, -LEG_LEN / 2, 0));
   for (const side of [-1, 1]) {
     const hip = new THREE.Group();
     hip.position.set(B.hipGap * w * side, HIP_Y, 0);
+    hip.userData.r = [B.leg[0] * w, B.leg[1] * w]; // (how thick the leg is at the hip and the ankle: sitting keeps them on top of the ground)
     const f = new THREE.Mesh(footGeo, footMat);
-    f.position.y = -0.8;
+    f.position.y = -LEG_LEN;
     hip.add(new THREE.Mesh(legGeo, skin), f);
     g.add(hip);
     parts[side < 0 ? 'legL' : 'legR'] = hip;
@@ -63,6 +64,7 @@ export function makePerson(look) {
   const topY = waistY + B.torsoLength;
   const skirt = new THREE.Mesh(own(new THREE.CylinderGeometry(B.waist * w + 0.006, B.hem * w, B.tunicLength, 8)), cloth);
   skirt.position.y = waistY - B.tunicLength / 2;
+  skirt.userData.sit = { len: B.tunicLength, hem: B.hem * w, y: skirt.position.y }; // (sitting shortens it to reach the ground: placeables.js sitPose)
   const torso = new THREE.Mesh(own(new THREE.CylinderGeometry(B.chest * w, B.waist * w, B.torsoLength, 8)), cloth);
   torso.position.y = waistY + B.torsoLength / 2;
   const belt = new THREE.Mesh(own(new THREE.CylinderGeometry(B.waist * w + 0.014, B.waist * w + 0.014, 0.05, 8)), cord);
@@ -75,6 +77,7 @@ export function makePerson(look) {
   neck.position.y = topY + 0.06;
   body.add(skirt, torso, belt, yoke, neck);
   parts.torso = torso;
+  parts.skirt = skirt;
 
   // head and hair
   const headG = new THREE.Group();
