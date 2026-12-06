@@ -1,7 +1,7 @@
 {
   "_generated": "Made from content/*.json by python3 tools/worlds.py test-build. Edit those files, not this one.",
   "version": "0.2.15",
-  "build": 1,
+  "build": 2,
   "era": 1,
   "server": "wss://pocket-life.misty-glade-6e8e.workers.dev/world",
   "settings": {
@@ -233,7 +233,7 @@
     },
     "sharp-stone": {
       "name": "Sharp stone",
-      "about": "Knocked off a stone. Cuts and shapes things, and you keep it when you do.",
+      "about": "Knocked off a stone. The blade for a knife, spear, axe or pickaxe. It also cuts fruit open for seeds, and you keep it for that.",
       "plural": "Sharp stones",
       "weight": 2,
       "look": {
@@ -288,7 +288,7 @@
     },
     "axe-head": {
       "name": "Stone axe head",
-      "about": "A sharp stone wrapped in twine. Tie it to a long tool handle to make an axe.",
+      "about": "A sharp stone wrapped in twine. Tie it to a medium tool handle to make an axe.",
       "plural": "Stone axe heads",
       "weight": 2,
       "group": "Parts",
@@ -302,7 +302,7 @@
     },
     "pick-head": {
       "name": "Stone pick head",
-      "about": "Two sharp stones tied back to back. Tie it to a long tool handle to make a pickaxe.",
+      "about": "Two sharp stones tied back to back. Tie it to a medium tool handle to make a pickaxe.",
       "plural": "Stone pick heads",
       "weight": 2,
       "group": "Parts",
@@ -330,7 +330,7 @@
     },
     "berry": {
       "name": "Berry",
-      "about": "Picked from berry bushes. Eat one to feel less hungry.",
+      "about": "Picked from berry bushes. Eat one to feel less hungry, or cut it open for berry seeds.",
       "plural": "Berries",
       "weight": 1,
       "look": {
@@ -346,7 +346,7 @@
     },
     "berry-seeds": {
       "name": "Berry seeds",
-      "about": "Cut from a berry. Plant them on a farm field and a berry bush grows in about a day.",
+      "about": "Cut from a berry. Plant them on a farm field in your camp and a berry bush grows in about a day.",
       "plural": "Berry seeds",
       "weight": 1,
       "group": "Misc",
@@ -443,7 +443,7 @@
     },
     "stone-hoe": {
       "name": "Stone hoe",
-      "about": "Digs farm fields in your camp, and flattens them again. Tap the ground in your camp to dig one.",
+      "about": "Digs farm fields in your camp and flattens them again, and clears bushes and grass there. Tap the ground in your camp to dig one.",
       "plural": "Stone hoes",
       "weight": 4,
       "look": {
@@ -483,7 +483,7 @@
     },
     "log": {
       "name": "Log",
-      "about": "On the craft mat, cut it into sticks with a stone knife or split it into planks with a stone axe. Or burn it on a campfire.",
+      "about": "Chopped from trees with a stone axe. On the craft mat, cut it into sticks with a stone knife or split it into planks with a stone axe. Or burn it on a campfire.",
       "plural": "Logs",
       "weight": 10,
       "look": {
@@ -1961,7 +1961,7 @@
       "makes": {
         "stone-axe": 1
       },
-      "about": "Chops trees and stumps, and splits logs into planks"
+      "about": "Chops trees, digs up stumps in your camp and splits logs into planks"
     },
     {
       "id": "pick-head",
@@ -2640,9 +2640,16 @@
     {
       "version": "0.2.15",
       "date": "2026-12-06",
+      "improved": [
+        "Recipes go simple to advanced: what needs a log or fish comes after the tool that gets it",
+        "Clearer info for the sharp stone, berries, berry seeds, logs, stone axe and stone hoe"
+      ],
       "fixed": [
         "Taps go to what's really under your finger, not to something just in front of it",
-        "Your person finds a clear spot by a boulder to work from, instead of working out of reach"
+        "Your person finds a clear spot by a boulder to work from, instead of working out of reach",
+        "The stone axe and pick heads now say they go on a medium tool handle, not a long one",
+        "Tapping Make very quickly no longer shows things that weren't really made",
+        "The words over your person stay up for the whole job when you're out of breath"
       ]
     },
     {

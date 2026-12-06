@@ -6,16 +6,23 @@
     "devlog": "What's new, shown in the Menu. Newest first, one entry per version: version, date (the release day, with from for a range), no name (Luke, 26 Nov 2026: versions only), and short lines for players in added (+ new features), improved (~ changes to what's there) and fixed (− bug fixes and removed issues). No full stop at the end."
   },
   "version": "0.2.15",
-  "build": 1,
+  "build": 2,
   "era": 1,
   "server": "wss://pocket-life.misty-glade-6e8e.workers.dev/world",
   "devlog": [
     {
       "version": "0.2.15",
       "date": "2026-12-06",
+      "improved": [
+        "Recipes go simple to advanced: what needs a log or fish comes after the tool that gets it",
+        "Clearer info for the sharp stone, berries, berry seeds, logs, stone axe and stone hoe"
+      ],
       "fixed": [
         "Taps go to what's really under your finger, not to something just in front of it",
-        "Your person finds a clear spot by a boulder to work from, instead of working out of reach"
+        "Your person finds a clear spot by a boulder to work from, instead of working out of reach",
+        "The stone axe and pick heads now say they go on a medium tool handle, not a long one",
+        "Tapping Make very quickly no longer shows things that weren't really made",
+        "The words over your person stay up for the whole job when you're out of breath"
       ]
     },
     {

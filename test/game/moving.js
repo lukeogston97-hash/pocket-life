@@ -542,7 +542,7 @@ function doUse(t) {
   const why = cantUse(t, false);
   if (why) { showTag(why, headTop(), 2); nextTask(); return; }
   if (t.water) face(POND.x, POND.z); else face(t.x, t.z);
-  showTag(`${src.verb}…`, headTop(), 2, src.seconds + 0.3);
+  showTag(`${src.verb}…`, headTop(), 2, src.seconds * slowness() + 0.3);
   game.tagLabel.busy = true;
   startAction({ pose: src.pose, seconds: src.seconds, tool: harvests(src) && src.tool && src.toolHarvest ? src.tool : null, end: () => {
     if (harvests(src)) harvestFrom(src, t);
@@ -627,7 +627,7 @@ function doChop(t) {
   if (CHOP.tool) { you.tool = CHOP.tool; drawHeld(); }
   if ((t.what === 'tree' && trees[t.idx] && trees[t.idx].state !== 'tree') || (t.what === 'stump' && trees[t.idx] && trees[t.idx].state !== 'stump')) { nextTask(); return; }
   face(t.x, t.z);
-  showTag(`${taskName(t, true)}…`, headTop(), 2, (rule.seconds || 10) + 0.3); // (the same words as the task list)
+  showTag(`${taskName(t, true)}…`, headTop(), 2, (rule.seconds || 10) * slowness() + 0.3); // (the same words as the task list; out of breath, it takes longer)
   game.tagLabel.busy = true;
   startAction({ pose: 'chop', seconds: rule.seconds || 10, tool: CHOP.tool, end: () => {
     spendEnergy('chop');
@@ -641,7 +641,7 @@ function doMine(t) {
   const rule = MINE[r.boulder ? 'boulder' : 'rock'] || {};
   if (MINE.tool && !hasTool(MINE.tool)) { showTag(toolWhy(MINE.tool), headTop(), 2); nextTask(); return; }
   face(r.x, r.z);
-  showTag(`${taskName(t, true)}…`, headTop(), 2, (rule.seconds || 10) + 0.3);
+  showTag(`${taskName(t, true)}…`, headTop(), 2, (rule.seconds || 10) * slowness() + 0.3);
   game.tagLabel.busy = true;
   startAction({ pose: 'chop', seconds: rule.seconds || 10, tool: MINE.tool, end: () => {
     spendEnergy('chop');
@@ -672,7 +672,7 @@ Object.assign(TASK_KINDS, {
       if (no) { showTag(no, headTop(), 2); nextTask(); return; }
       const go = () => {
         face(POND.x, POND.z);
-        showTag(`${F.verb}…`, headTop(), 2, F.seconds + 0.3);
+        showTag(`${F.verb}…`, headTop(), 2, F.seconds * slowness() + 0.3);
         game.tagLabel.busy = true;
         startAction({ pose: 'kneel', seconds: F.seconds, tool: F.tool, end: () => { spendEnergy('fish'); game.sendAct({ t: 'fish' }); } });
       };

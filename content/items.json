@@ -59,7 +59,7 @@
     },
     "sharp-stone": {
       "name": "Sharp stone",
-      "about": "Knocked off a stone. Cuts and shapes things, and you keep it when you do.",
+      "about": "Knocked off a stone. The blade for a knife, spear, axe or pickaxe. It also cuts fruit open for seeds, and you keep it for that.",
       "plural": "Sharp stones",
       "weight": 2,
       "look": {
@@ -114,7 +114,7 @@
     },
     "axe-head": {
       "name": "Stone axe head",
-      "about": "A sharp stone wrapped in twine. Tie it to a long tool handle to make an axe.",
+      "about": "A sharp stone wrapped in twine. Tie it to a medium tool handle to make an axe.",
       "plural": "Stone axe heads",
       "weight": 2,
       "group": "Parts",
@@ -128,7 +128,7 @@
     },
     "pick-head": {
       "name": "Stone pick head",
-      "about": "Two sharp stones tied back to back. Tie it to a long tool handle to make a pickaxe.",
+      "about": "Two sharp stones tied back to back. Tie it to a medium tool handle to make a pickaxe.",
       "plural": "Stone pick heads",
       "weight": 2,
       "group": "Parts",
@@ -156,7 +156,7 @@
     },
     "berry": {
       "name": "Berry",
-      "about": "Picked from berry bushes. Eat one to feel less hungry.",
+      "about": "Picked from berry bushes. Eat one to feel less hungry, or cut it open for berry seeds.",
       "plural": "Berries",
       "weight": 1,
       "look": {
@@ -172,7 +172,7 @@
     },
     "berry-seeds": {
       "name": "Berry seeds",
-      "about": "Cut from a berry. Plant them on a farm field and a berry bush grows in about a day.",
+      "about": "Cut from a berry. Plant them on a farm field in your camp and a berry bush grows in about a day.",
       "plural": "Berry seeds",
       "weight": 1,
       "group": "Misc",
@@ -269,7 +269,7 @@
     },
     "stone-hoe": {
       "name": "Stone hoe",
-      "about": "Digs farm fields in your camp, and flattens them again. Tap the ground in your camp to dig one.",
+      "about": "Digs farm fields in your camp and flattens them again, and clears bushes and grass there. Tap the ground in your camp to dig one.",
       "plural": "Stone hoes",
       "weight": 4,
       "look": {
@@ -309,7 +309,7 @@
     },
     "log": {
       "name": "Log",
-      "about": "On the craft mat, cut it into sticks with a stone knife or split it into planks with a stone axe. Or burn it on a campfire.",
+      "about": "Chopped from trees with a stone axe. On the craft mat, cut it into sticks with a stone knife or split it into planks with a stone axe. Or burn it on a campfire.",
       "plural": "Logs",
       "weight": 10,
       "look": {

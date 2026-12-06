@@ -1883,15 +1883,30 @@ async def craft_mat():
         can = sum(1 for _, grey in rows if not grey)  # (2 sticks, 2 stones and a twine left: the sharp stone, the hoe head, and the short and medium tool handles)
         D = json.load(open(os.path.join(HERE, '..', '..', 'test', 'game-data.json')))
         rec, made = {r['id']: r for r in D['recipes']}, {k: r for r in D['recipes'] for k in r['makes']}
+        # (0.2.15: something only a tool gets, like a log with the stone axe or a raw fish with the spear, is as far as that tool)
+        C, M = D['chopping'], D['mining']
+        ways = [(C[w]['gives'], C['tool'], True) for w in ('tree', 'stump')] + [(M[w]['gives'], M['tool'], True) for w in ('rock', 'boulder')]
+        for s in D['sources'].values():
+            ways.append((s.get('harvest') or {}, s.get('tool'), False))
+            if s.get('fish'): ways.append(({s['fish']['catch']: 1}, s['fish']['tool'], True))
+        for p in D['plants'].values():
+            ways.append((p.get('gives') or {}, p.get('tool'), bool(p.get('toolNeeded'))))
+            if p.get('seeds'): ways.append((p['seeds']['gives'], None, False))
+        ways += [(c.get('gives') or {}, c.get('tool'), True) for c in D.get('clearing', {}).values()]
         def steps(k, seen=()):
+            if k in seen or D['items'].get(k, {}).get('startInWorld', 0) > 0: return 0  # (found lying about: 0, even with a recipe, like sticks)
             r = made.get(k)
-            return 0 if not r or k in seen or D['items'].get(k, {}).get('startInWorld', 0) > 0 else 1 + max([0] + [steps(x, seen + (k,)) for x in {**r['needs'], **r.get('keeps', {})}])  # (found lying about: 0, even with a recipe, like sticks)
+            if r: return 1 + max([0] + [steps(x, seen + (k,)) for x in {**r['needs'], **r.get('keeps', {})}])
+            got = [(tool, needed) for gives, tool, needed in ways if k in gives]
+            return 0 if not got or any(not (tool and needed) for tool, needed in got) else min(steps(tool, seen + (k,)) for tool, _ in got)
         st = [1 + max([0] + [steps(x) for x in {**rec[r]['needs'], **rec[r].get('keeps', {})}]) for r, _ in rows]  # (a recipe's own steps: what it takes, plus one)
         heads = [c.rsplit(' ', 1)[0] for c in chips]
         expect(rows[0] == ['sharp-stone', False] and len(rows) == len(D['recipes']) and not any(grey for _, grey in rows[:can]) and all(grey for _, grey in rows[can:]) and ['knife', True] in rows and chips[0] == f'All {len(rows)}',
                f'Recipes lists what they have everything for first (the sharp stone), then the rest greyed out, the knife they made too, and cooked fish ({rows}, {chips})')
-        expect(st[:can] == sorted(st[:can]) and st[can:] == sorted(st[can:]) and [r for r, _ in rows].index('long-stick') < [r for r, _ in rows].index('fishing-spear') < [r for r, _ in rows].index('stone-axe'),
-               f'each part goes simple to advanced: a long tool handle before a fishing spear before a stone axe ({list(zip([r for r, _ in rows], st))})')
+        order = [r for r, _ in rows]
+        expect(st[:can] == sorted(st[:can]) and st[can:] == sorted(st[can:]) and order.index('long-stick') < order.index('fishing-spear') < order.index('stone-axe')
+               and order.index('fishing-spear') < order.index('cooked-fish') and order.index('stone-axe') < min(order.index('campfire'), order.index('basic-shelter')),
+               f'each part goes simple to advanced: a long tool handle before a fishing spear before a stone axe, and the campfire and shelter (logs) after the axe ({list(zip(order, st))})')
         expect(heads[:4] == ['All', 'Materials', 'Parts', 'Tools'] and 'Food' in heads and heads[1:] == [g for g in D['itemGroups'] if g in heads],
                f'the headings: All, Materials, Parts, Tools, then Food and the rest, in the order game-data.json gives ({chips})')
         await shot(a, 'mat-found')
@@ -3075,7 +3090,30 @@ async def tap_accuracy():
         expect(not W.errors, f'no errors {W.errors[:3]}')
 
 
-CHECKS = {'layout': layout, 'flat_rows': flat_rows, 'smoke': smoke, 'menu': menu, 'line': line, 'walking': walking, 'grass_and_tools': grass_and_tools, 'collapse': collapse, 'screens': screens, 'new_home': new_home, 'strolling': strolling, 'tasks_away': tasks_away, 'regions': regions, 'pond': pond, 'campfire': campfire, 'mining': mining, 'admin_tools': admin_tools, 'reset_all': reset_all, 'restore': restore, 'claims': claims, 'societies': societies, 'guards': guards, 'maintenance': maintenance, 'reconnect': reconnect, 'errors': errors, 'crowd': crowd, 'fishing': fishing, 'bagdrag': bagdrag, 'task_list': task_list, 'tool_bar': tool_bar, 'glow': glow, 'admin_login': admin_login, 'admin_people': admin_people, 'admin_mode': admin_mode, 'admin_taps': admin_taps, 'live_items_game': live_items_game, 'craft_mat': craft_mat, 'admin_items': admin_items, 'admin_follow': admin_follow, 'admin_extras': admin_extras, 'admin_phone': admin_phone, 'loading': loading, 'sideways': sideways, 'menu_rest': menu_rest, 'tips': tips, 'placed_kinds': placed_kinds, 'parts_look': parts_look, 'ore_vein': ore_vein, 'stress': stress, 'placing_grid': placing_grid, 'farming': farming, 'leaving': leaving, 'squares': squares, 'storage': storage, 'shelter': shelter, 'wild': wild, 'grass_field': grass_field, 'recipes_list': recipes_list, 'camera_back': camera_back, 'tap_accuracy': tap_accuracy, 'server_tests': server_tests}
+async def quick_make():
+    """Make tapped very quickly (0.2.15): the server allows about one make a second (three at once), so a fourth and fifth tap
+    straight after are turned down ('Slow down a little'). The game showed them made already; it now asks the server for
+    your person straight away, so the inventory is put right within a moment instead of at the next tick (20 s)."""
+    async with world(KIT='{"stone": 12}') as W:
+        a = await W.page('quickmake'); await join(a)
+        await a.wait_for_timeout(1500)  # (the server's craft allowance full again)
+        await a.evaluate("window.__got = []; __pl.net.sock.addEventListener('message', (e) => { try { window.__got.push(JSON.parse(e.data)); } catch (err) { /* not ours */ } })")
+        await a.click('#bagBtn'); await a.click('#bagTabRecipes'); await a.wait_for_timeout(300)
+        await a.click('#foundList .found-row[data-recipe="sharp-stone"]'); await a.wait_for_timeout(300)
+        shown_now = await a.evaluate("(() => { for (let i = 0; i < 5; i++) document.getElementById('matMake').click(); return [__pl.you.carry['sharp-stone'], __pl.you.carry.stone]; })()")
+        expect(shown_now == [5, 2], f'five Makes straight after each other: the game shows 5 sharp stones at once ({shown_now})')
+        await a.wait_for_function("window.__got.some((m) => m.t === 'slow')", timeout=20000)
+        expect(True, 'the server turns the last ones down (Slow down a little)')
+        await a.wait_for_function("window.__sent.some((m) => m.t === 'sync')", timeout=5000)
+        await a.wait_for_timeout(1500)
+        last = await a.evaluate("(() => { const me = window.__got.filter((m) => m.t === 'me').pop(); return me && [me.carry['sharp-stone'] || 0, me.carry.stone || 0]; })()")
+        now = await a.evaluate("[__pl.you.carry['sharp-stone'] || 0, __pl.you.carry.stone || 0]")
+        expect(last and last[0] < 5 and now == last and now[0] * 2 + now[1] == 12,
+               f'it asks the server for your person, and within a moment the inventory matches it (server {last}, game {now})')
+        expect(not W.errors, f'no errors {W.errors[:3]}')
+
+
+CHECKS = {'layout': layout, 'flat_rows': flat_rows, 'smoke': smoke, 'menu': menu, 'line': line, 'walking': walking, 'grass_and_tools': grass_and_tools, 'collapse': collapse, 'screens': screens, 'new_home': new_home, 'strolling': strolling, 'tasks_away': tasks_away, 'regions': regions, 'pond': pond, 'campfire': campfire, 'mining': mining, 'admin_tools': admin_tools, 'reset_all': reset_all, 'restore': restore, 'claims': claims, 'societies': societies, 'guards': guards, 'maintenance': maintenance, 'reconnect': reconnect, 'errors': errors, 'crowd': crowd, 'fishing': fishing, 'bagdrag': bagdrag, 'task_list': task_list, 'tool_bar': tool_bar, 'glow': glow, 'admin_login': admin_login, 'admin_people': admin_people, 'admin_mode': admin_mode, 'admin_taps': admin_taps, 'live_items_game': live_items_game, 'craft_mat': craft_mat, 'admin_items': admin_items, 'admin_follow': admin_follow, 'admin_extras': admin_extras, 'admin_phone': admin_phone, 'loading': loading, 'sideways': sideways, 'menu_rest': menu_rest, 'tips': tips, 'placed_kinds': placed_kinds, 'parts_look': parts_look, 'ore_vein': ore_vein, 'stress': stress, 'placing_grid': placing_grid, 'farming': farming, 'leaving': leaving, 'squares': squares, 'storage': storage, 'shelter': shelter, 'wild': wild, 'grass_field': grass_field, 'recipes_list': recipes_list, 'camera_back': camera_back, 'tap_accuracy': tap_accuracy, 'quick_make': quick_make, 'server_tests': server_tests}
 
 # shortcuts: `run.py quick` for small changes
 GROUPS = {'quick': ['layout', 'smoke']}
