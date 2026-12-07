@@ -28,8 +28,7 @@ async def capture():
         # the main menu as it is, without its buttons and name tags, the name a good deal bigger
         pg = await W.page('pictureshare', 1200, 630, touch=False, fonts=True, sharp=2, still=True, gfx=None)
         await pg.add_style_tag(content=".menu-card, #labels { display: none !important; } .main-menu { padding-top: 46px !important; }"
-                                       ".menu-title { font-size: 96px !important; letter-spacing: -1.5px !important; text-shadow: 0 4px 30px rgba(10, 14, 12, 0.55), 0 2px 6px rgba(10, 14, 12, 0.45) !important; }"
-                                       ".menu-tag { font-size: 31px !important; margin-top: 16px !important; text-shadow: 0 2px 16px rgba(10, 14, 12, 0.6), 0 1px 3px rgba(10, 14, 12, 0.5) !important; }")
+                                       ".menu-title { font-size: 96px !important; letter-spacing: -1.5px !important; text-shadow: 0 4px 30px rgba(10, 14, 12, 0.55), 0 2px 6px rgba(10, 14, 12, 0.45) !important; }")
         await pg.evaluate('document.fonts.ready'); await frames(pg, 4)
         share = Image.open(io.BytesIO(await pg.screenshot())).convert('RGB')
         await pg.context.close()

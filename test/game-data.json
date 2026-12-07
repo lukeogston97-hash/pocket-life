@@ -1,7 +1,7 @@
 {
   "_generated": "Made from content/*.json by python3 tools/worlds.py test-build. Edit those files, not this one.",
   "version": "0.2.21",
-  "build": 2,
+  "build": 3,
   "era": 1,
   "server": "wss://pocket-life.misty-glade-6e8e.workers.dev/world",
   "settings": {
@@ -2641,7 +2641,7 @@
       "version": "0.2.21",
       "date": "2026-12-07",
       "improved": [
-        "New tagline: a 24/7 multiplayer survival game where players build a society"
+        "The loading screen and main menu show just the name for now"
       ]
     },
     {

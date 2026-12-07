@@ -1,7 +1,7 @@
 {
   "name": "Pocket Life",
   "short_name": "Pocket Life",
-  "description": "Make your own person in a 24/7 social experiment that starts from nothing. Gather, craft and set up camp with friends in one world shared by everyone.",
+  "description": "Make your own person in a 24/7 multiplayer world that starts from nothing. Gather, craft and set up camp with friends in one world shared by everyone.",
   "start_url": "./",
   "scope": "./",
   "display": "browser",

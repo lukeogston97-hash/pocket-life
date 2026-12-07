@@ -1,7 +1,7 @@
 {
   "_generated": "Made from content/*.json by python3 tools/worlds.py test-build. Edit those files, not this one.",
-  "version": "0.2.20",
-  "build": 2,
+  "version": "0.2.21",
+  "build": 3,
   "era": 1,
   "server": "wss://pocket-life.misty-glade-6e8e.workers.dev/world",
   "settings": {
@@ -2637,6 +2637,13 @@
     }
   },
   "devlog": [
+    {
+      "version": "0.2.21",
+      "date": "2026-12-07",
+      "improved": [
+        "The loading screen and main menu show just the name for now"
+      ]
+    },
     {
       "version": "0.2.20",
       "date": "2026-12-06",
