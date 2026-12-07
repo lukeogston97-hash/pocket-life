@@ -1,7 +1,7 @@
 {
   "_generated": "Made from content/*.json by python3 tools/worlds.py test-build. Edit those files, not this one.",
-  "version": "0.2.21",
-  "build": 3,
+  "version": "0.2.22",
+  "build": 1,
   "era": 1,
   "server": "wss://pocket-life.misty-glade-6e8e.workers.dev/world",
   "settings": {
@@ -2637,6 +2637,14 @@
     }
   },
   "devlog": [
+    {
+      "version": "0.2.22",
+      "date": "2026-12-08",
+      "fixed": [
+        "Your person looks after themselves the whole time you're away, not just a few hours",
+        "Back after a long time away, your person is no longer collapsed with every need empty"
+      ]
+    },
     {
       "version": "0.2.21",
       "date": "2026-12-07",

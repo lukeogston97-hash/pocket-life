@@ -76,6 +76,10 @@ let timeSpeed = null;
 export function setSpeed(sp) { timeSpeed = sp && sp.until > Date.now() ? sp : null; tickStats(); if (game.admin.on) game.drawAdmin(); }
 export function tickStats() {
   if (!you.stats || you.dead) return;
+  // With a world to play in, its server keeps your needs and sends them every few seconds. While the connection is down
+  // (say the phone slept with the game open) nothing is guessed here: coming back, the server sends your person as they
+  // are. Working out those hours here first, as if you'd been awake with nothing to eat or drink, collapsed you for a moment.
+  if (DATA.server && game.online && !game.online()) return;
   const now = Date.now();
   const fast = timeSpeed && now < timeSpeed.until ? timeSpeed.x : 1;
   let hours = ((now - you.statsAt) / 3600000) * SETTINGS.needsSpeed * fast;
