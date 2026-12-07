@@ -3,13 +3,14 @@
 How it works now. The full story is in docs/history/design-0.2.19/away.md.
 
 ## Away (run by the server)
-- Your person stays in the world 24/7. Leaving means Exit, closing the game, or the phone hidden or locked for more than away.comeBackSeconds: the game says bye and closes, so they go away at once. It pings every 25 s and the server closes connections quiet for 90 s. The server ticks every 20 s. No offline play: without the server the game shows Joining or Reconnecting.
+- Your person stays in the world 24/7. Leaving means Exit, closing the game, or the phone hidden or locked for more than away.comeBackSeconds: the game says bye and closes, so they go away at once. It pings every 25 s and the server closes connections quiet for 90 s. The server ticks every 20 s. No offline play: without the server the game shows Joining or Reconnecting, and it doesn't work out needs itself while the connection is down (the server sends them on reconnecting).
+- Cloudflare puts the world to sleep between ticks while nobody is sending anything, and it wakes from storage, so a tick plays someone away on from their last save. They're saved at least every hour (the time is in their record, p.savedAt) and every tick while they're still catching up. Check: away.mjs.
 - For the first sleepAfterHours (24) they keep themselves going: stroll near the main pond (within wanderMax) or in their camp, eat from their inventory (below eatBelow), pick berries nearby, drink at the pond (below drinkBelow), feed their camp's fire from their bag (claims.md). They can still die if they run out.
 - Then they lie down asleep (in their camp's shelter if there's room: shelter.md). Asleep away, hunger and thirst drop at the asleep rates but stop at asleepFloor (10%), so they can't die; they wake hungry and thirsty.
 - Gone for good after goneAfterDays more (7 days away in all): their inventory drops where they slept. Welcome back says how long you have. Others see "away" or "away, asleep" under the name; sleepers lie down. A grave marks where someone died for graveHours.
 - Night (content night, the world's clock): Rest fills faster asleep at night (rest.whileAsleepAtNight). Away and autopilot people go to sleep when night starts until morning.
 - Age goes up 1 each real year on the person's birthday (ageOf in server/src/needs.js; the game shows Happy birthday). No old age death for now.
-- Coming back shows Welcome back (how long you were away, what got done, what's left).
+- Coming back plays the whole time away through to now first (awayToNow in away.js: the away routine as many times as it takes, then the long sleep's floor; anything left over counts as that sleep, never as hours awake with nothing to eat or drink), then shows Welcome back (how long you were away, what got done, what's left).
 - Others' actions (bend, pick, kneel to drink) show via 'act' messages; away people's strolls carry 'then' so watchers see them drink or pick on arrival, and ms (time to arrive) so the watcher's game keeps in step (up to 2.5x). Strollers on screen keep to their route (findPath), never start inside a solid (outsideSolid). Check: strolling.
 
 ## Autopilot (in the game)

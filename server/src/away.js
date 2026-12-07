@@ -8,6 +8,15 @@ import { CLAIM_R } from './claims.js';
 const SIT_CHECK = 15 * MINUTE; // sitting by a fire while away: how often they see whether they need anything
 
 export const awayMethods = {
+  // Coming back (index.js hello): the whole time away played through to now. advanceAway stops after so many steps a
+  // call, which is plenty for a 20 second tick, but a record far behind (the world asleep or restarted since its last
+  // save) needs more, so it's called until it gets there. Then the long sleep after a day away: hunger and thirst drop
+  // slowly to the floor. Anything still left over counts as that sleep too, never as hours awake with nothing to eat or
+  // drink, which brought people back with Rest, Hunger and Thirst at 0, collapsed.
+  awayToNow(p, now) {
+    for (let n = 0; n < 100 && this.alive(p) && !p.asleep && !(p.simAt >= now); n++) this.advanceAway(p, now);
+    if (this.alive(p) && !(p.statsAt >= now)) advanceStats(p, now, G, this.speed, AWAY.asleepFloor, this.bedBetter(p));
+  },
   // Plays a person's time forward to `now`: walking, drinking, picking berries, eating, idling,
   // then asleep after a day away. Walks are told to anyone watching so they see them stroll about.
   advanceAway(p, now) {

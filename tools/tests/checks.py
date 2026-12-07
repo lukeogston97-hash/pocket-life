@@ -2573,11 +2573,11 @@ async def wild():
 
 
 async def server_tests():
-    """The server's own code, tested with no browser (quick): the admin's fire, claim, Log, rename and message tools, live item numbers, that an old admin flag gives a player nothing, that things which aren't in the world can't be chopped, mined or picked, societies, task lists carried on while away, old things left on the ground fading, and stumps and boulders growing back, and the wild growing back and clearing land in your camp (wild.mjs, 0.2.9)."""
+    """The server's own code, tested with no browser (quick): the admin's fire, claim, Log, rename and message tools, live item numbers, that an old admin flag gives a player nothing, that things which aren't in the world can't be chopped, mined or picked, societies, task lists carried on while away, old things left on the ground fading, and stumps and boulders growing back, and the wild growing back and clearing land in your camp (wild.mjs, 0.2.9), and people away kept as they go while the world sleeps between ticks, and coming back after a long time (away.mjs)."""
     import subprocess, concurrent.futures
     from lib import bundle
     bundle(build=os.path.join(HERE, 'build'))  # (the .mjs files import ./build/server.mjs; run.py's workers use folders of their own)
-    files = ['admin_extras.mjs', 'live_items.mjs', 'stale_admin.mjs', 'cheats.mjs', 'societies.mjs', 'tasks.mjs', 'fade.mjs', 'forget.mjs', 'accounts.mjs', 'regrow.mjs', 'toolbar.mjs', 'farming.mjs', 'storage.mjs', 'shelter.mjs', 'retire.mjs', 'upgrades.mjs', 'wild.mjs']
+    files = ['admin_extras.mjs', 'live_items.mjs', 'stale_admin.mjs', 'cheats.mjs', 'societies.mjs', 'tasks.mjs', 'fade.mjs', 'forget.mjs', 'accounts.mjs', 'regrow.mjs', 'toolbar.mjs', 'farming.mjs', 'storage.mjs', 'shelter.mjs', 'retire.mjs', 'upgrades.mjs', 'wild.mjs', 'away.mjs']
     run = lambda f: subprocess.run(['node', f], cwd=HERE, capture_output=True, text=True, timeout=180)
     with concurrent.futures.ThreadPoolExecutor(2) as pool:  # (two at a time: they don't share anything)
         for f, r in zip(files, pool.map(run, files)):

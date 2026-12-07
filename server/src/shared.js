@@ -55,7 +55,8 @@ export const QUIET_MS = 90000; // nothing heard for this long: the phone is asle
 export const TICK_MS = 20000; // how often the world moves on (needs, people away, sticks and stones)
 // Cloudflare's free plan allows 100,000 storage writes and 100,000 requests a day (20 messages from a game count as 1).
 // What people do (eat, pick up, craft) is saved straight away; walking about and needs ticking over are saved
-// at most every SAVE_EVERY. If the world is shut down in between, people away are simply played forward again.
+// at most every SAVE_EVERY. If the world is shut down in between, people away are simply played forward again. (That's
+// often: Cloudflare puts the world to sleep between ticks while nobody is sending anything, and it wakes up from storage.)
 export const SAVE_EVERY = 5 * MINUTE;
 // People away are played forward by the server from their last save, so their strolling and needs ticking over only need
 // saving now and then; anything lasting (picked berries, fed their fire, fell asleep, died) is still saved within SAVE_EVERY.

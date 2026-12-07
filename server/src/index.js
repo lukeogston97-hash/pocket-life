@@ -97,15 +97,21 @@ export class World extends DurableObject {
       this.later.delete(who);
       const p = this.persons.get(who);
       if (!p) continue;
+      p.savedAt = now; // (in their record too: below)
       batch[`p:${who}`] = p;
       this.savedAt.set(who, now);
     }
-    if (!only) for (const who of [...this.later]) { // people away with nothing lasting to save: now and then
-      if (!this.savedAt.has(who)) this.savedAt.set(who, now - Math.random() * AWAY_SAVE_EVERY); // (after a restart: spread out, not all at once)
-      if (!all && now - this.savedAt.get(who) < AWAY_SAVE_EVERY) continue;
-      this.later.delete(who);
+    // People away with nothing lasting to save: now and then. When they were last saved is kept in their record, because
+    // Cloudflare puts the world to sleep between ticks while nobody is sending anything, and it wakes with nothing in
+    // memory: a time kept only here never came round, so they were played forward from the same old save every tick and
+    // got stuck a few hours on. Someone still catching up (away.js does so many steps a tick) is saved as they go.
+    if (!only) for (const who of [...this.later]) {
       const p = this.persons.get(who);
-      if (!p) continue;
+      if (!p) { this.later.delete(who); continue; }
+      const behind = !!p.leftAt && !p.asleep && !(p.simAt >= now - TICK_MS);
+      if (!all && !behind && now - (this.savedAt.get(who) ?? p.savedAt ?? 0) < AWAY_SAVE_EVERY) continue;
+      this.later.delete(who);
+      p.savedAt = now;
       batch[`p:${who}`] = p;
       this.savedAt.set(who, now);
     }
@@ -304,17 +310,14 @@ export class World extends DurableObject {
     let away = null, dead = null, tasks = null;
     if (p && this.alive(p)) {
       this.thaw(p); // maintenance paused them: their clocks carry on from where they stopped
-      if (p.asleep) this.catchUp(p, Date.now()); // asleep away: hunger and thirst dropped slowly to the floor
-      if (p.leftAt) {
-        this.advanceAway(p, Date.now());
-        if (this.alive(p)) {
-          away = { ms: Date.now() - p.leftAt, ...(p.log || {}) };
-          tasks = p.tasks = this.tasksBack(p); p.took = []; // what's left of their task list goes back to their game (tasks.js)
-          if (away.ms >= BACK_AFTER) this.note('world', `${p.name} came back after ${longText(away.ms)}`);
-          p.plan = null; p.asleep = false; p.sleeping = false; p.collapsed = false; p.leftAt = 0; p.log = { ate: 0, drank: 0, picked: 0 }; // back: awake
-          this.outOfBed(p); // (out of their bed, standing at its front: 0.2.5)
-          this.touch(p);
-        }
+      if (p.leftAt || p.asleep) this.awayToNow(p, Date.now()); // the whole time away, then the long sleep's floor (away.js)
+      if (p.leftAt && this.alive(p)) {
+        away = { ms: Date.now() - p.leftAt, ...(p.log || {}) };
+        tasks = p.tasks = this.tasksBack(p); p.took = []; // what's left of their task list goes back to their game (tasks.js)
+        if (away.ms >= BACK_AFTER) this.note('world', `${p.name} came back after ${longText(away.ms)}`);
+        p.plan = null; p.asleep = false; p.sleeping = false; p.collapsed = false; p.leftAt = 0; p.log = { ate: 0, drank: 0, picked: 0 }; // back: awake
+        this.outOfBed(p); // (out of their bed, standing at its front: 0.2.5)
+        this.touch(p);
       }
     }
     if (p && !this.alive(p)) {
