@@ -1,6 +1,6 @@
 # Pocket Life
 
-One world for everyone, 24/7.
+A 24/7 multiplayer survival game where players build a society.
 
 Make your own person in a soft low-poly world that starts from nothing. Gather, craft and set up camp with friends in one world shared by everyone. Pocket Life is in early access.
 
